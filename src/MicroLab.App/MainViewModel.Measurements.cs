@@ -272,8 +272,15 @@ public sealed partial class MainViewModel
             markdown.AppendLine();
         }
         markdown.AppendLine($"- **Изображение:** [{MarkdownCell(imageName)}]({Uri.EscapeDataString(imageName)})");
-        markdown.AppendLine($"- **Дата съёмки:** {captureDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}{(hasCaptureTimestamp ? string.Empty : " (по дате создания файла)")}");
-        markdown.AppendLine($"- **Дата отчёта:** {reportDate:yyyy-MM-dd HH:mm:ss}");
+        markdown.AppendLine($"**Дата съёмки:** {captureDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}{(hasCaptureTimestamp ? string.Empty : " (по дате создания файла)")} | **Дата отчёта:** {reportDate:yyyy-MM-dd HH:mm:ss}");
+        int reportWidth = snapshot.Metadata?.Camera is { Width: > 0 } cameraInfo ? cameraInfo.Width : snapshot.Image.PixelWidth;
+        int reportHeight = snapshot.Metadata?.Camera is { Height: > 0 } cameraSize ? cameraSize.Height : snapshot.Image.PixelHeight;
+        string reportMagnification = snapshot.Metadata is { ObjectiveMagnification: > 0 } imageInfo
+            ? $"{imageInfo.ObjectiveMagnification:0.##}×" : "—";
+        double? frontLens = snapshot.Metadata?.CalibrationKey?.FrontLensMagnification
+            ?? snapshot.Metadata?.CalibrationReferenceKey?.FrontLensMagnification;
+        string reportFrontLens = frontLens is > 0 ? $"{frontLens.Value:0.##}×" : "—";
+        markdown.AppendLine($"**Разрешение:** {reportWidth}×{reportHeight} px | **Увеличение:** {reportMagnification} | **Фронтальная линза:** {reportFrontLens}");
         markdown.AppendLine();
         markdown.AppendLine($"![Снимок с линиями измерений]({Uri.EscapeDataString(illustratedImageName)})");
         markdown.AppendLine();

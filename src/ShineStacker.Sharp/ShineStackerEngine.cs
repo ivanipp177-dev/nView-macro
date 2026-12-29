@@ -12,12 +12,31 @@ public static class ShineStackerEngine
 {
     public const string EngineName = "Shine Stacker Sharp: rigid + pyramid halo reduction";
 
+    private static bool _useRustBackend =
+        Environment.GetEnvironmentVariable("SHINESTACKER_USE_RUST") != "0";
+
+    /// <summary>
+    /// Selects the native Rust DLL backend (<see cref="ShineStackerEngineRust"/>)
+    /// instead of the OpenCV C# backend. The Rust backend is the default
+    /// (key compute paths are native; the host application owns the UI and
+    /// orchestration in C#). Set the SHINESTACKER_USE_RUST=0 environment
+    /// variable before launching the host, or assign this property before
+    /// stacking, to fall back to the C# backend for comparison/rollback.
+    /// </summary>
+    public static bool UseRustBackend
+    {
+        get => _useRustBackend;
+        set => _useRustBackend = value;
+    }
+
     public static Task<ShineStackerResult> StackAsync(
         IReadOnlyList<ShineFrame> frames,
         IProgress<ShineStackerProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(frames);
+        if (UseRustBackend)
+            return ShineStackerEngineRust.StackAsync(frames, progress, cancellationToken);
         return Task.Run(() => Stack(frames, progress, cancellationToken), cancellationToken);
     }
 
@@ -27,6 +46,8 @@ public static class ShineStackerEngine
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(frames);
+        if (UseRustBackend)
+            return ShineStackerEngineRust.Stack(frames, progress, cancellationToken);
         if (frames.Count < 2)
             throw new InvalidOperationException("Shine Stacker requires at least two EDF frames.");
         ShineFrame first = frames[0];

@@ -6,7 +6,12 @@ public sealed record MethodStepDefinition(
     string Summary,
     IReadOnlyList<string> Instructions,
     string? IllustrationKey = null,
-    string? Caution = null);
+    string? Caution = null,
+    IReadOnlyList<MethodActionDefinition>? Actions = null,
+    IReadOnlyList<MethodOptionDefinition>? Options = null);
+
+public sealed record MethodActionDefinition(string CommandId, string Label, string? FocusTarget = null);
+public sealed record MethodOptionDefinition(string Id, string Label);
 
 public interface IMicroscopeMethod
 {

@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
     private ManualMethodRun? _methodRun;
 
     [ObservableProperty] private IMicroscopeMethod? _selectedMethod;
+    [ObservableProperty] private IMicroscopeMethod? _methodChoice;
     [ObservableProperty] private int _rightPanelTabIndex;
     [ObservableProperty] private string _methodProgressText = "";
 
@@ -232,7 +233,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasActiveMethod));
         foreach (var step in method.Steps)
         {
-            var item = new MethodChecklistItem(step);
+            var item = new MethodChecklistItem(step, ReadMethodOption, WriteMethodOption);
             item.PropertyChanged += OnMethodChecklistItemChanged;
             MethodChecklist.Add(item);
         }
@@ -246,6 +247,68 @@ public sealed partial class MainViewModel
 
     private bool CanStartMethod(IMicroscopeMethod? method) => method is not null &&
         (IsAdmin || _identity.AllowedMethodIds.Contains(method.Id, StringComparer.OrdinalIgnoreCase));
+
+    partial void OnMethodChoiceChanged(IMicroscopeMethod? value)
+    {
+        if (value is not null && CanStartMethod(value))
+            StartMethodCommand.Execute(value);
+    }
+
+    private bool ReadMethodOption(string id) => id switch
+    {
+        "edf.exclude-coincident-frames" => ExcludeCoincidentEdfFrames,
+        "edf.show-displacement-curve" => IsEdfDisplacementCurveVisible,
+        _ => false,
+    };
+
+    private void WriteMethodOption(string id, bool value)
+    {
+        switch (id)
+        {
+            case "edf.exclude-coincident-frames": ExcludeCoincidentEdfFrames = value; break;
+            case "edf.show-displacement-curve": IsEdfDisplacementCurveVisible = value; break;
+            default: Warning = $"Неизвестный параметр методики: {id}"; break;
+        }
+    }
+
+    [RelayCommand]
+    private void ExecuteMethodAction(MethodActionDefinition? action)
+    {
+        if (action is null || _methodRun is null || SelectedMethod is null ||
+            (!IsAdmin && !_identity.AllowedMethodIds.Contains(SelectedMethod.Id, StringComparer.OrdinalIgnoreCase)) ||
+            !SelectedMethod.Steps.Any(step => step.Actions?.Contains(action) == true))
+        {
+            Warning = "Действие недоступно: выберите назначенную активную методику.";
+            return;
+        }
+
+        switch (action.CommandId)
+        {
+            case "camera.edf.start":
+                if (!ToggleEdfCaptureCommand.CanExecute(null))
+                {
+                    Warning = "EDF сейчас недоступен. Проверьте, что камера открыта и захват не занят.";
+                    return;
+                }
+                if (string.Equals(action.FocusTarget, "camera", StringComparison.OrdinalIgnoreCase))
+                    SelectedWorkspaceTab = WorkspaceTabs.OfType<LivePreviewTab>().FirstOrDefault();
+                ToggleEdfCaptureCommand.Execute(null);
+                RecordSessionEvent("method-action", "Запущена команда захвата EDF из методики.", SelectedMethod.Id);
+                break;
+            case "edf.stack.run":
+                if (!PreprocessEdfCommand.CanExecute(null))
+                {
+                    Warning = "Стекинг EDF сейчас недоступен. Сначала захватите кадры и завершите текущую обработку.";
+                    return;
+                }
+                PreprocessEdfCommand.Execute(null);
+                RecordSessionEvent("method-action", "Запущена сборка фокусного стека из методики.", SelectedMethod.Id);
+                break;
+            default:
+                Warning = $"Неизвестная команда методики: {action.CommandId}";
+                break;
+        }
+    }
 
     [RelayCommand]
     private void OpenMethodStep(MethodChecklistItem? item)

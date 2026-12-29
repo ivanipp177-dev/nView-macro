@@ -31,6 +31,13 @@ public static class MicrometerCalibrationAnalyzer
         if (grayscalePixels.Length != checked(width * height))
             throw new ArgumentException("Ожидается упакованный массив Gray8: ровно один байт на пиксель.", nameof(grayscalePixels));
 
+        // Rust pilot (P3): prefer the native analyzer when available.
+        // SCAL_USE_DOTNET=1, a missing DLL, or any native failure falls
+        // back to the C# implementation below, unchanged.
+        if (RustMicrometerCalibrationAnalyzer.TryAnalyze(grayscalePixels, width, height,
+                micrometersPerDivision, out MicrometerCalibrationResult? rustResult))
+            return rustResult;
+
         // Search on progressively blurred proxies only. Twelve cumulative levels extend the
         // search for high-resolution or deliberately defocused images where fine surface
         // texture persists longer; stop at the first credible tick family. Never use the

@@ -24,4 +24,11 @@
     <None Include="COPYING.LGPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Native Rust DLL for the optional Rust backend: copied next to the
+       executable when the sibling ShineStackerRust repo has been built
+       (cargo build, Release configuration). The runtime loader also probes
+       ..\..\ShineStackerRust\target\release walking up from the exe. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)\..\..\..\ShineStackerRust\target\release\shine_stacker_rust.dll')">
+    <None Include="$(MSBuildProjectDirectory)\..\..\..\ShineStackerRust\target\release\shine_stacker_rust.dll" Link="shine_stacker_rust.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

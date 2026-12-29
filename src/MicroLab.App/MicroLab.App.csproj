@@ -8,9 +8,6 @@
     <RootNamespace>MicroLab.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Assets\field-diaphragm-alignment.png" />
-  </ItemGroup>
-  <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
@@ -31,5 +28,14 @@
     <ProjectReference Include="..\MicroLab.Recording\MicroLab.Recording.csproj" />
     <ProjectReference Include="..\MicroLab.Camera.ToupTek\MicroLab.Camera.ToupTek.csproj" />
     <ProjectReference Include="..\MicroLab.Camera.Simulated\MicroLab.Camera.Simulated.csproj" />
+  </ItemGroup>
+  <!-- Native calibration DLL from the sibling ShineCalibratorRust repo:
+       copied next to the exe when it has been built there. The runtime
+       loader also probes the sibling repo, so this is a convenience. -->
+  <ItemGroup>
+    <None Include="..\..\..\ShineCalibratorRust\target\release\shine_calibrator_rust.dll"
+          Link="shine_calibrator_rust.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('..\..\..\ShineCalibratorRust\target\release\shine_calibrator_rust.dll')" />
   </ItemGroup>
 </Project>

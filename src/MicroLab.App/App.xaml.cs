@@ -8,7 +8,6 @@ using MicroLab.Core;
 using MicroLab.Recording;
 using MicroLab.Session;
 using MicroLab.Methods.Abstractions;
-using MicroLab.Methods.Demo;
 using MicroLab.Hardware.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -107,7 +106,8 @@ public partial class App : Application
         services.AddSingleton(_accessControl!);
         services.AddSingleton(identity);
         services.AddSingleton<IHardwareActionAdapter, ManualHardwareActionAdapter>();
-        services.AddSingleton<IMethodCatalog, MethodCatalog>();
+        services.AddSingleton<IMethodCatalog>(_ => new MethodCatalog(
+            MarkdownMethodCatalog.Load(Path.Combine(AppContext.BaseDirectory, "methods"))));
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
         _services = services.BuildServiceProvider();

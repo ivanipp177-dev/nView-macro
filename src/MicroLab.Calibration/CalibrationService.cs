@@ -44,6 +44,14 @@ public sealed class CalibrationService : ICalibrationService
             return new CalibrationValidationResult(CalibrationValidityStatus.UnsupportedResolution, null);
 
         var records = Volatile.Read(ref _recordsByKey);
+
+        // Rust pilot (P3): delegate to scal_validate when available.
+        // SCAL_USE_DOTNET=1, a missing DLL, or any native failure falls
+        // back to the C# implementation below, unchanged.
+        if (RustCalibrationValidator.TryValidate(records.Values, opticalSystem,
+                currentResolution, referenceKey, out CalibrationValidationResult? rustResult))
+            return rustResult;
+
         CalibrationKey key = opticalSystem.CreateKey(currentResolution);
         if (records.TryGetValue(key, out CalibrationRecord? exact))
             return new CalibrationValidationResult(exact.Source == CalibrationSource.CalculatedFromReference

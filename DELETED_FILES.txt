@@ -1,0 +1,7 @@
+Удалить из рабочей копии:
+- samples/Methods.Demo/KohlerIlluminationMethod.cs
+- src/MicroLab.App/KohlerIlluminationDiagram.xaml
+- src/MicroLab.App/KohlerIlluminationDiagram.xaml.cs
+- src/MicroLab.App/Assets/field-diaphragm-alignment.png
+
+Также удалён каталог samples/Methods.Demo, если он пуст.
