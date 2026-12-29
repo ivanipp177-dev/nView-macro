@@ -14,6 +14,7 @@ using CommunityToolkit.Mvvm.Input;
 using MicroLab.Capture;
 using MicroLab.Calibration;
 using MicroLab.Core;
+using MicroLab.Core.Licensing;
 using MicroLab.Imaging;
 using MicroLab.Recording;
 using MicroLab.Wpf;
@@ -625,7 +626,8 @@ public sealed partial class MainViewModel
     }
 
     private bool CanToggleEdfCapture() => IsOpen && !IsHdrCapturing &&
-        (IsEdfCapturing || IsEdfCountdownActive || (!IsRecording && !IsEdfPreprocessing && !IsEdfSaving));
+        (IsEdfCapturing || IsEdfCountdownActive ||
+        (HasLicensedFeature(LicenseFeatures.Edf) && !IsRecording && !IsEdfPreprocessing && !IsEdfSaving));
 
     [RelayCommand(CanExecute = nameof(CanToggleEdfCapture))]
     private void ToggleEdfCapture()

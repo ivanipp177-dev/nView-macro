@@ -85,6 +85,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _session.CameraReconnected += OnCameraReconnected;
         _session.ReconnectingChanged += OnReconnectingChanged;
         _session.ReconnectAttemptFailed += OnReconnectAttemptFailed;
+        RefreshLicenseState();
         Presenter = new FramePresenter();
         Presenter.PropertyChanged += (_, e) =>
         {
@@ -553,6 +554,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedCameraChanged(CameraInfo? value)
     {
+        RefreshLicenseState();
         OpenCommand.NotifyCanExecuteChanged();
         if (value is not null)
         {

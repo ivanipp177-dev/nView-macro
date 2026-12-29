@@ -11,6 +11,8 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using MicroLab.Wpf;
 using MicroLab.Calibration;
+using MicroLab.Core.Licensing;
+using MicroLab.App.Licensing;
 using MicroLab.Methods.Abstractions;
 using Microsoft.Win32;
 
@@ -29,6 +31,7 @@ public partial class MainWindow : Window
         _methodCatalog = methodCatalog;
         DataContext = _vm = vm;
         Loaded += (_, _) => BeginSessionOnLogin();
+        Loaded += (_, _) => PromptForLicenseIfMissing();
         PreviewMouseDown += OnWindowPreviewMouseDown;
         AddHandler(ZoomImageView.MeasurementModeDeactivateRequestedEvent, new RoutedEventHandler(OnMeasurementModeDeactivateRequested));
         PreviewKeyDown += OnWindowPreviewKeyDown;
@@ -126,10 +129,45 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, _vm.RegisterConnectedCamera(), "Регистрация камеры",
                 MessageBoxButton.OK, MessageBoxImage.Information);
+            LoadLicenseFromFile();
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Регистрация камеры",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // Порядок активации: ключ поставляется с дистрибутивом в папке приложения;
+    // если при запуске файла лицензии нет — предлагаем выбрать его сейчас.
+    private void PromptForLicenseIfMissing()
+    {
+        if (LicenseService.HasLicenseFile()) return;
+        LoadLicenseFromFile();
+    }
+
+    private void LoadLicenseFromFile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Файл лицензии (license.txt)",
+            Filter = "Файлы лицензии (*.txt)|*.txt|Все файлы (*.*)|*.*",
+            InitialDirectory = AppContext.BaseDirectory,
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            LicenseService.SaveLicenseFile(dlg.FileName);
+            _vm.RefreshLicenseState();
+            MessageBox.Show(this,
+                _vm.LicenseState?.IsValid == true
+                    ? $"Лицензия применена: {_vm.LicenseStatusText}."
+                    : $"Лицензия не принята, действует демо-режим: {_vm.LicenseStatusText}.",
+                "nView-macro — лицензия", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "nView-macro — лицензия",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -207,6 +245,14 @@ public partial class MainWindow : Window
 
     private void Autocalibration_Click(object sender, RoutedEventArgs e)
     {
+        if (!_vm.LicenseAllows(LicenseFeatures.Autocalibration))
+        {
+            MessageBox.Show(this,
+                "Диалог «Автокалибровка» доступен только с лицензией на камеру.\n" +
+                $"Текущее состояние: {_vm.LicenseStatusText}.",
+                "nView-macro — демо-режим", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         var dialog = new AutocalibrationWindow(_vm.CreateAutocalibrationSettings()) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.ResultSettings is { } settings)
             RunFileAction(() => _vm.ApplyAutocalibrationSettings(settings));

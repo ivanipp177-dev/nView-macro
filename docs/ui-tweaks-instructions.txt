@@ -1,0 +1,23 @@
+Правки левой панели — доставка zip-архивом изменённых файлов (принятый формат).
+
+Состав архива:
+- src/MicroLab.App/MainViewModel.Camera.cs
+- src/MicroLab.App/MainViewModel.Measurements.cs
+- src/MicroLab.App/MainWindow.xaml
+- src/MicroLab.App/MainWindow.xaml.cs
+- src/MicroLab.Wpf/ZoomImageView.cs
+- docs/CHANGELOG.md (добавлена запись о правках панели)
+- .gitignore (добавлена строка .~lock.*#)
+
+Применение:
+1. Распаковать архив в корень репозитория nView-macro (с перезаписью).
+   Пять src-файлов идентичны уже закоммиченным в a0ca746 — git покажет изменения только в docs/CHANGELOG.md и .gitignore.
+2. git add -A
+   git commit -m "docs: CHANGELOG — мелкие правки левой панели"
+   git push
+
+Попутная уборка (по желанию, одним коммитом):
+- Убрать случайно попавший в a0ca746 LibreOffice-lock:
+  git rm --cached "docs/.~lock.git-push-pull.md#"
+- Убрать временную текстовую доставку из корня репозитория (формат доставки теперь — этот zip):
+  git rm ui-tweaks-changes-text.txt
