@@ -342,6 +342,17 @@ public sealed partial class MainViewModel
             snapshot.Image, adjustment ?? CurrentColorAdjustment);
     }
 
+    /// <summary>Сбрасывает коррекцию цвета предпросмотра к исходным значениям.</summary>
+    public void ResetColorAdjustment()
+    {
+        ColorAdjustment neutral = ColorAdjustment.Neutral;
+        Tone = neutral.HueDegrees;
+        Saturation = neutral.Saturation;
+        Brightness = neutral.Brightness;
+        Contrast = neutral.Contrast;
+        Gamma = neutral.Gamma;
+    }
+
     partial void OnExposureSliderValueChanged(double value)
     {
         if (_syncing) return;

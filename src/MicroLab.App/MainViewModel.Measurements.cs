@@ -345,6 +345,17 @@ public sealed partial class MainViewModel
         tab.ScaleBarSelected = false;
     }
 
+    /// <summary>Отключает активный режим измерения; вызывается по ПКМ на изображении.</summary>
+    public void DeactivateMeasurementMode()
+    {
+        IsLineMeasurementMode = false;
+        IsCircleMeasurementMode = false;
+        IsEllipseMeasurementMode = false;
+        IsFreeContourMeasurementMode = false;
+        IsRectangleMeasurementMode = false;
+        IsPolylineMeasurementMode = false;
+    }
+
     [RelayCommand]
     private void ClearMeasurements()
     {

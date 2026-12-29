@@ -1,0 +1,169 @@
+nView-macro: три правки левой панели — ТЕКСТ ИЗМЕНЕНИЙ (вставлять вручную)
+
+База: коммит e722cf7 (текущий main, PC и GitHub синхронны). Файлов затронуто: 5.
+Если какой-то блок уже присутствует в файле — значит, он уже внесён, пропускайте его.
+
+====================================================================
+ИЗМЕНЕНИЕ 1. Кнопка «Сбросить» в блоке «Настройка цвета»
+====================================================================
+
+--- Файл: src/MicroLab.App/MainWindow.xaml ---
+Найти:
+                                <Slider Minimum="0.1" Maximum="3" SmallChange="0.1" Value="{Binding Gamma}"
+                                        ToolTip="1,0 — без гамма-коррекции"/>
+Заменить на:
+                                <Slider Minimum="0.1" Maximum="3" SmallChange="0.1" Value="{Binding Gamma}"
+                                        ToolTip="1,0 — без гамма-коррекции"/>
+                                <Button Content="Сбросить" Margin="0,10,0,0" Padding="8,6" Click="ResetColor_Click"
+                                        ToolTip="Вернуть тон, насыщенность, яркость, контраст и гамму к исходным значениям (0° / 100% / 0 / 100% / 1,0)"/>
+
+--- Файл: src/MicroLab.App/MainWindow.xaml.cs ---
+Найти строку:
+    private void MeasurementSettings_Click(object sender, RoutedEventArgs e)
+Перед ней вставить:
+    private void ResetColor_Click(object sender, RoutedEventArgs e) => _vm.ResetColorAdjustment();
+
+--- Файл: src/MicroLab.App/MainViewModel.Camera.cs ---
+Найти:
+    private void RefreshSelectedSnapshotColorAdjustment(ColorAdjustment? adjustment = null)
+    {
+        if (SelectedWorkspaceTab is not SnapshotTab snapshot) return;
+        snapshot.DisplayImage = ColorAdjustmentProcessor.TransformBitmapSource(
+            snapshot.Image, adjustment ?? CurrentColorAdjustment);
+    }
+Сразу после этого блока вставить:
+    /// <summary>Сбрасывает коррекцию цвета предпросмотра к исходным значениям.</summary>
+    public void ResetColorAdjustment()
+    {
+        ColorAdjustment neutral = ColorAdjustment.Neutral;
+        Tone = neutral.HueDegrees;
+        Saturation = neutral.Saturation;
+        Brightness = neutral.Brightness;
+        Contrast = neutral.Contrast;
+        Gamma = neutral.Gamma;
+    }
+
+====================================================================
+ИЗМЕНЕНИЕ 2. «Опорная калибровка…» — в конец сетки «Измерения»
+====================================================================
+
+--- Файл: src/MicroLab.App/MainWindow.xaml ---
+а) Удалить эти 4 строки (стоят в начале сетки, сразу после <UniformGrid Columns="2">):
+                                <Button Content="Опорная калибровка…" Margin="2" Padding="8,6"
+                                        Click="SelectCalibrationReference_Click"
+                                        IsEnabled="{Binding CanSelectCalibrationReference}"
+                                        ToolTip="Выберите источник масштаба для снимка; рассчитанный масштаб сохранится вместе со снимком."/>
+б) Найти:
+                                              ToolTip="Показать или скрыть масштабную линейку (по умолчанию 10 мкм); перетащите её, чтобы переместить."/>
+                            </UniformGrid>
+Заменить на:
+                                              ToolTip="Показать или скрыть масштабную линейку (по умолчанию 10 мкм); перетащите её, чтобы переместить."/>
+                                <Button Content="Опорная калибровка…" Margin="2" Padding="8,6"
+                                        Click="SelectCalibrationReference_Click"
+                                        IsEnabled="{Binding CanSelectCalibrationReference}"
+                                        ToolTip="Выберите источник масштаба для снимка; рассчитанный масштаб сохранится вместе со снимком."/>
+                            </UniformGrid>
+
+====================================================================
+ИЗМЕНЕНИЕ 3. ПКМ по изображению отключает активный режим измерения
+====================================================================
+
+--- Файл: src/MicroLab.Wpf/ZoomImageView.cs ---
+а) Найти:
+    public static readonly DependencyProperty ActiveMeasurementToolProperty = DependencyProperty.Register(
+        nameof(ActiveMeasurementTool), typeof(MeasurementToolKind), typeof(ZoomImageView),
+        new PropertyMetadata(MeasurementToolKind.None, (d, e) => ((ZoomImageView)d).UpdateMeasurementCursor()));
+Сразу после этого вставить:
+    public static readonly RoutedEvent MeasurementModeDeactivateRequestedEvent = EventManager.RegisterRoutedEvent(
+        nameof(MeasurementModeDeactivateRequested), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(ZoomImageView));
+
+    /// <summary>Запрос отключения активного режима измерения (ПКМ на изображении).</summary>
+    public event RoutedEventHandler MeasurementModeDeactivateRequested
+    {
+        add => AddHandler(MeasurementModeDeactivateRequestedEvent, value);
+        remove => RemoveHandler(MeasurementModeDeactivateRequestedEvent, value);
+    }
+
+б) В методе OnPreviewMouseDown найти:
+        if (e.ChangedButton == MouseButton.Right && IsFreeContourMeasurementMode)
+        {
+            if (_freeContourMeasurementTool.PendingPointCount > 0) CompleteFreeContour();
+            e.Handled = true;
+            return;
+        }
+        if (e.ChangedButton == MouseButton.Right && IsPolylineMeasurementMode)
+        {
+            if (_polylineMeasurementTool.PendingPointCount > 0) CompletePolyline();
+            e.Handled = true;
+            return;
+        }
+Заменить на:
+        if (e.ChangedButton == MouseButton.Right)
+        {
+            // Незавершённому контуру/ломаной ПКМ по-прежнему завершает построение;
+            // во всех прочих случаях с активным режимом ПКМ отключает режим
+            // (аналог отжатия кнопки инструмента на левой панели).
+            if (IsFreeContourMeasurementMode && _freeContourMeasurementTool.PendingPointCount > 0)
+            {
+                CompleteFreeContour();
+                e.Handled = true;
+                return;
+            }
+            if (IsPolylineMeasurementMode && _polylineMeasurementTool.PendingPointCount > 0)
+            {
+                CompletePolyline();
+                e.Handled = true;
+                return;
+            }
+            if (ActiveMeasurementTool != MeasurementToolKind.None)
+            {
+                RaiseEvent(new RoutedEventArgs(MeasurementModeDeactivateRequestedEvent, this));
+                e.Handled = true;
+                return;
+            }
+        }
+
+--- Файл: src/MicroLab.App/MainWindow.xaml.cs ---
+а) В конструкторе найти:
+        PreviewMouseDown += OnWindowPreviewMouseDown;
+Сразу после неё вставить:
+        AddHandler(ZoomImageView.MeasurementModeDeactivateRequestedEvent, OnMeasurementModeDeactivateRequested);
+б) Найти:
+    private void OnWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsInsideImageViewer(e.OriginalSource as DependencyObject))
+            _vm.DeselectSelectedMeasurement();
+    }
+Сразу после этого блока вставить:
+    private void OnMeasurementModeDeactivateRequested(object sender, RoutedEventArgs e)
+    {
+        _vm.DeactivateMeasurementMode();
+    }
+
+--- Файл: src/MicroLab.App/MainViewModel.Measurements.cs ---
+Найти:
+    [RelayCommand]
+    private void ClearMeasurements()
+Перед этими двумя строками вставить:
+    /// <summary>Отключает активный режим измерения; вызывается по ПКМ на изображении.</summary>
+    public void DeactivateMeasurementMode()
+    {
+        IsLineMeasurementMode = false;
+        IsCircleMeasurementMode = false;
+        IsEllipseMeasurementMode = false;
+        IsFreeContourMeasurementMode = false;
+        IsRectangleMeasurementMode = false;
+        IsPolylineMeasurementMode = false;
+    }
+
+====================================================================
+ПРОВЕРКА ПОСЛЕ ВСТАВКИ
+====================================================================
+cd D:\MicroscopeSoft\nView-macro
+dotnet build src\MicroLab.App\MicroLab.App.csproj
+
+- «Настройка цвета»: подвигать ползунки → «Сбросить» → всё вернулось к исходным (0° / 100% / 0 / 100% / 1,0), картинка без коррекции.
+- «Измерения»: «Опорная калибровка…» — последняя кнопка сетки (5-й ряд слева).
+- «Линия»: поставить первую точку → ПКМ → режим отключился, точка отменена.
+- «Ломаная»: поставить две точки → ПКМ (фигура завершена, режим ещё активен) → ещё ПКМ (режим отключился).
+- ПКМ при неактивном режиме — ничего не делает, как раньше.

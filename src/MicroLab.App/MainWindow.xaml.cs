@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         DataContext = _vm = vm;
         Loaded += (_, _) => BeginSessionOnLogin();
         PreviewMouseDown += OnWindowPreviewMouseDown;
+        AddHandler(ZoomImageView.MeasurementModeDeactivateRequestedEvent, new RoutedEventHandler(OnMeasurementModeDeactivateRequested));
         PreviewKeyDown += OnWindowPreviewKeyDown;
         Closing += (_, _) => _vm.Dispose();
     }
@@ -38,6 +39,11 @@ public partial class MainWindow : Window
     {
         if (!IsInsideImageViewer(e.OriginalSource as DependencyObject))
             _vm.DeselectSelectedMeasurement();
+    }
+
+    private void OnMeasurementModeDeactivateRequested(object sender, RoutedEventArgs e)
+    {
+        _vm.DeactivateMeasurementMode();
     }
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
@@ -189,6 +195,8 @@ public partial class MainWindow : Window
         if (!_vm.IsAdmin) return;
         new DiagnosticsSettingsWindow(_vm) { Owner = this }.ShowDialog();
     }
+
+    private void ResetColor_Click(object sender, RoutedEventArgs e) => _vm.ResetColorAdjustment();
 
     private void MeasurementSettings_Click(object sender, RoutedEventArgs e)
     {

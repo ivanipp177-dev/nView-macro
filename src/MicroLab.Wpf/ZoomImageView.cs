@@ -43,6 +43,15 @@ public sealed class ZoomImageView : Border
     public static readonly DependencyProperty ActiveMeasurementToolProperty = DependencyProperty.Register(
         nameof(ActiveMeasurementTool), typeof(MeasurementToolKind), typeof(ZoomImageView),
         new PropertyMetadata(MeasurementToolKind.None, (d, e) => ((ZoomImageView)d).UpdateMeasurementCursor()));
+    public static readonly RoutedEvent MeasurementModeDeactivateRequestedEvent = EventManager.RegisterRoutedEvent(
+        nameof(MeasurementModeDeactivateRequested), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(ZoomImageView));
+
+    /// <summary>Запрос отключения активного режима измерения (ПКМ на изображении).</summary>
+    public event RoutedEventHandler MeasurementModeDeactivateRequested
+    {
+        add => AddHandler(MeasurementModeDeactivateRequestedEvent, value);
+        remove => RemoveHandler(MeasurementModeDeactivateRequestedEvent, value);
+    }
     public static readonly DependencyProperty SelectedMeasurementIdProperty = DependencyProperty.Register(
         nameof(SelectedMeasurementId), typeof(Guid?), typeof(ZoomImageView),
         new PropertyMetadata(null, (d, e) => ((ZoomImageView)d).InvalidateVisual()));
@@ -733,17 +742,29 @@ public sealed class ZoomImageView : Border
 
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Right && IsFreeContourMeasurementMode)
+        if (e.ChangedButton == MouseButton.Right)
         {
-            if (_freeContourMeasurementTool.PendingPointCount > 0) CompleteFreeContour();
-            e.Handled = true;
-            return;
-        }
-        if (e.ChangedButton == MouseButton.Right && IsPolylineMeasurementMode)
-        {
-            if (_polylineMeasurementTool.PendingPointCount > 0) CompletePolyline();
-            e.Handled = true;
-            return;
+            // Незавершённому контуру/ломаной ПКМ по-прежнему завершает построение;
+            // во всех прочих случаях с активным режимом ПКМ отключает режим
+            // (аналог отжатия кнопки инструмента на левой панели).
+            if (IsFreeContourMeasurementMode && _freeContourMeasurementTool.PendingPointCount > 0)
+            {
+                CompleteFreeContour();
+                e.Handled = true;
+                return;
+            }
+            if (IsPolylineMeasurementMode && _polylineMeasurementTool.PendingPointCount > 0)
+            {
+                CompletePolyline();
+                e.Handled = true;
+                return;
+            }
+            if (ActiveMeasurementTool != MeasurementToolKind.None)
+            {
+                RaiseEvent(new RoutedEventArgs(MeasurementModeDeactivateRequestedEvent, this));
+                e.Handled = true;
+                return;
+            }
         }
         if (e.ChangedButton != MouseButton.Left || e.ButtonState != MouseButtonState.Pressed) return;
         if (_horizontalScrollBar.IsMouseOver || _verticalScrollBar.IsMouseOver)
