@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using MicroLab.Calibration;
 using MicroLab.Core;
 using MicroLab.Imaging;
 using MicroLab.Recording;
@@ -44,6 +45,8 @@ internal sealed class AppPreferences
     public List<double> FrontLensMagnifications { get; set; } = [0.75, 1.0, 2.0];
     public double SelectedFrontLensMagnification { get; set; } = 1.0;
     public double? CMountMagnification { get; set; }
+    /// <summary>Параметры нативной DLL калибровки (диалог «Автокалибровка»); 0 = умолчание DLL.</summary>
+    public CalibrationDllSettings CalibrationDllSettings { get; set; } = new();
     public string MicroscopeModel { get; set; } = string.Empty;
     public int MeasurementSignificantDigits { get; set; } = 2;
     public string MeasurementLineColorHex { get; set; } = "#FFFFFF00";
@@ -113,6 +116,12 @@ internal sealed class AppPreferences
                 ? JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(sourcePath), serializerOptions) ?? new AppPreferences()
                 : new AppPreferences();
             preferences._storagePath = profilePath;
+            preferences.CalibrationDllSettings ??= new CalibrationDllSettings();
+            if (!preferences.CalibrationDllSettings.IsValid(out _))
+                preferences.CalibrationDllSettings = new CalibrationDllSettings();
+            // Immediately push DLL tuning into the calibration core;
+            // the autocalibration dialog re-pushes on every Apply.
+            RustCalibrationSettings.SetCurrent(preferences.CalibrationDllSettings);
             if (string.IsNullOrWhiteSpace(preferences.SessionDirectory))
                 preferences.SessionDirectory = DefaultSessionDirectory;
             if (string.IsNullOrWhiteSpace(preferences.WorkingDirectory))

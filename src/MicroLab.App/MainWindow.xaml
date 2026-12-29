@@ -292,6 +292,8 @@
                           Visibility="{Binding IsEditingOtherEnvironment, Converter={StaticResource BoolToVis}}"/>
                 <MenuItem Header="Калибровка..." Click="Calibration_Click"
                           Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
+                <MenuItem Header="Автокалибровка..." Click="Autocalibration_Click"
+                          ToolTip="Параметры нативной DLL калибровки: анализ шкалы (scal_analyze) и валидация/пересчёт (scal_validate). Ноль — встроенное умолчание DLL."/>
                 <MenuItem Header="Измерения..." Click="MeasurementSettings_Click"/>
             </MenuItem>
             <MenuItem Header="Диагностика" Click="DiagnosticsSettings_Click"

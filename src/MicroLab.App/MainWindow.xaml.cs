@@ -197,6 +197,13 @@ public partial class MainWindow : Window
             RunFileAction(() => _vm.ApplyMeasurementSettings(dialog.Settings));
     }
 
+    private void Autocalibration_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new AutocalibrationWindow(_vm.CreateAutocalibrationSettings()) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.ResultSettings is { } settings)
+            RunFileAction(() => _vm.ApplyAutocalibrationSettings(settings));
+    }
+
     private void OpenImage_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog

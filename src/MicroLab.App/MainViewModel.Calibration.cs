@@ -213,6 +213,17 @@ public sealed partial class MainViewModel
             SelectedCamera = camera;
     }
 
+    public CalibrationDllSettings CreateAutocalibrationSettings() =>
+        (_preferences.CalibrationDllSettings ?? new CalibrationDllSettings()).Clone();
+
+    public void ApplyAutocalibrationSettings(CalibrationDllSettings settings)
+    {
+        _preferences.CalibrationDllSettings = settings.Clone();
+        RustCalibrationSettings.SetCurrent(_preferences.CalibrationDllSettings);
+        _preferences.Save();
+        Status = "Параметры автокалибровки DLL сохранены и применяются сразу.";
+    }
+
     public string GetOpticalCameraDetails(CameraInfo? camera)
     {
         if (camera is null) return "Камера не выбрана.";

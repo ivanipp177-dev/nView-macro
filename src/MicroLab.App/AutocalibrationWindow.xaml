@@ -1,0 +1,34 @@
+<Window x:Class="MicroLab.App.AutocalibrationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Автокалибровка — параметры DLL калибровки" Width="780" Height="700"
+        MinWidth="640" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,0,0,8" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap" Foreground="#FF444444"
+                       Text="Все поля соответствуют параметрам нативной DLL (shine_calibrator_rust): анализ изображения шкалы и валидация/пересчёт. Значение 0 означает встроенное умолчание DLL — прежнее поведение nView. Настройки хранятся отдельно для текущего пользователя и применяются сразу после сохранения, без перезапуска." />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="SectionsPanel" />
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Margin="0,16,0,0">
+            <Button x:Name="ResetButton" Content="Сбросить к умолчаниям" Click="Reset_Click"
+                    HorizontalAlignment="Left" Padding="12,6"
+                    ToolTip="Все поля вернутся к значениям по умолчанию (0). Сохранение — кнопкой «Сохранить»." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Сохранить" IsDefault="True" Click="Save_Click" MinWidth="110" Margin="0,0,8,0" Padding="12,6" />
+                <Button Content="Отмена" IsCancel="True" MinWidth="90" Padding="12,6" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

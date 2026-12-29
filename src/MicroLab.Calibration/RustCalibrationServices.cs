@@ -33,6 +33,12 @@ public static class RustMicrometerCalibrationAnalyzer
     /// <summary>Last native failure text, for pilot diagnostics.</summary>
     public static string? LastError { get; private set; }
 
+    /// <summary>True when SCAL_USE_DOTNET=1 forces the C# implementation.</summary>
+    public static bool DotNetForced => RustCalibrationSwitch.UseDotNet;
+
+    /// <summary>Loaded native DLL version packed as (major&lt;&lt;16)|(minor&lt;&lt;8)|patch; 0 when unavailable.</summary>
+    public static uint NativeVersion => NativeCalibrator.Version;
+
     public static bool TryAnalyze(
         byte[] grayscalePixels,
         int width,
@@ -47,7 +53,7 @@ public static class RustMicrometerCalibrationAnalyzer
 
         try
         {
-            var parms = new ScalParams { DivisionUm = micrometersPerDivision };
+            var parms = RustCalibrationSettings.Current.ToNativeAnalyzer(micrometersPerDivision);
             foreach (int capacity in new[] { 8192, 65536 })
             {
                 var marks = new double[capacity * 2];
@@ -189,7 +195,7 @@ public static class RustCalibrationValidator
                 NowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             };
 
-            var parms = new ScalValidateParams();
+            var parms = RustCalibrationSettings.Current.ToNativeValidate();
             var nativeResult = new ScalValidateResult();
             byte[] cameraBuf = new byte[1024];
             byte[] refCameraBuf = new byte[1024];
