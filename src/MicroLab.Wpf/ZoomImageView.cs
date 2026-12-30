@@ -16,6 +16,8 @@ using DomainEllipseMeasurement = MicroLab.Measurement.EllipseMeasurement;
 using DomainFreeContourMeasurement = MicroLab.Measurement.FreeContourMeasurement;
 using DomainRectangleMeasurement = MicroLab.Measurement.RectangleMeasurement;
 using DomainPolylineMeasurement = MicroLab.Measurement.PolylineMeasurement;
+using DomainPointerAnnotation = MicroLab.Measurement.PointerAnnotation;
+using DomainTextAnnotation = MicroLab.Measurement.TextAnnotation;
 namespace MicroLab.Wpf;
 
 /// <summary>Показывает изображение по размеру области просмотра; колесо меняет масштаб вокруг курсора.</summary>
@@ -92,6 +94,8 @@ public sealed class ZoomImageView : Border
     private readonly RectangleMeasurementTool _rectangleMeasurementTool = new();
     private readonly PolylineMeasurementTool _polylineMeasurementTool = new();
     private readonly FreeContourMeasurementTool _freeContourMeasurementTool = new();
+    private readonly PointerAnnotationTool _pointerAnnotationTool = new();
+    private readonly TextAnnotationTool _textAnnotationTool = new();
     private readonly ScrollBar _horizontalScrollBar = new()
     {
         Orientation = Orientation.Horizontal,
@@ -127,6 +131,15 @@ public sealed class ZoomImageView : Border
     private Point _scaleBarDragAnchor;
     private Point _scaleBarOriginalStart;
     private Point _lastPanPoint;
+    private IMeasurementFigure? _draggingAnnotation;
+    private int _annotationDragHandle;
+    private Point _annotationDragAnchorImage;
+    private Point _annotationDragOriginalTipImage;
+    private Point _annotationDragOriginalTailImage;
+    private Point _annotationDragOriginalTextImage;
+    private DateTime _lastAnnotationClickUtc = DateTime.MinValue;
+    private Guid _lastAnnotationClickId;
+    private Point _lastAnnotationClickPoint;
 
     public ZoomImageView()
     {
@@ -213,6 +226,8 @@ public sealed class ZoomImageView : Border
     private bool IsFreeContourMeasurementMode => ActiveMeasurementTool == MeasurementToolKind.FreeContour;
     private bool IsRectangleMeasurementMode => ActiveMeasurementTool == MeasurementToolKind.Rectangle;
     private bool IsPolylineMeasurementMode => ActiveMeasurementTool == MeasurementToolKind.Polyline;
+    private bool IsPointerAnnotationMode => ActiveMeasurementTool == MeasurementToolKind.Pointer;
+    private bool IsTextAnnotationMode => ActiveMeasurementTool == MeasurementToolKind.Text;
 
     private Guid? SelectedLineId { get => GetSelectedId<DomainLineMeasurement>(); set => SetSelectedId<DomainLineMeasurement>(value); }
     private Guid? SelectedCircleId { get => GetSelectedId<DomainCircleMeasurement>(); set => SetSelectedId<DomainCircleMeasurement>(value); }
@@ -220,6 +235,8 @@ public sealed class ZoomImageView : Border
     private Guid? SelectedFreeContourId { get => GetSelectedId<DomainFreeContourMeasurement>(); set => SetSelectedId<DomainFreeContourMeasurement>(value); }
     private Guid? SelectedRectangleId { get => GetSelectedId<DomainRectangleMeasurement>(); set => SetSelectedId<DomainRectangleMeasurement>(value); }
     private Guid? SelectedPolylineId { get => GetSelectedId<DomainPolylineMeasurement>(); set => SetSelectedId<DomainPolylineMeasurement>(value); }
+    private Guid? SelectedPointerId { get => GetSelectedId<DomainPointerAnnotation>(); set => SetSelectedId<DomainPointerAnnotation>(value); }
+    private Guid? SelectedTextId { get => GetSelectedId<DomainTextAnnotation>(); set => SetSelectedId<DomainTextAnnotation>(value); }
 
     private Guid? GetSelectedId<T>() where T : class, IMeasurementFigure =>
         SelectedMeasurementId is { } id && OfType<T>().Any(item => item.Id == id) ? id : null;
@@ -373,10 +390,15 @@ public sealed class ZoomImageView : Border
         {
             _polylineMeasurementTool.ClearConstruction();
         }
+        if (!IsPointerAnnotationMode && _pointerAnnotationTool.IsConstructing)
+        {
+            _pointerAnnotationTool.ClearConstruction();
+            if (IsMouseCaptured) ReleaseMouseCapture();
+        }
         if (!_lineMeasurementTool.IsConstructing && !_lineMeasurementTool.IsDraggingHandle && !_circleMeasurementTool.IsDraggingHandle && !_ellipseMeasurementTool.IsDraggingHandle &&
-            !_freeContourMeasurementTool.IsDraggingNode && !_rectangleMeasurementTool.IsDraggingHandle && !_polylineMeasurementTool.IsDraggingNode && !_isDraggingScaleBar)
+            !_freeContourMeasurementTool.IsDraggingNode && !_rectangleMeasurementTool.IsDraggingHandle && !_polylineMeasurementTool.IsDraggingNode && !_isDraggingScaleBar && !_pointerAnnotationTool.IsConstructing && _draggingAnnotation is null)
             Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-                IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+                IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
         InvalidateVisual();
     }
 
@@ -474,6 +496,11 @@ public sealed class ZoomImageView : Border
         if (!string.IsNullOrEmpty(ellipseError))
             DrawMeasurementLabel(drawingContext, ellipseError, new Point(10, 30));
         _lineMeasurementTool.DrawPending(drawingContext, toolContext, MicrometersPerPixel);
+        foreach (var pointer in OfType<DomainPointerAnnotation>())
+            _pointerAnnotationTool.Draw(drawingContext, pointer, toolContext, pointer.Id == SelectedMeasurementId);
+        _pointerAnnotationTool.DrawPending(drawingContext, toolContext);
+        foreach (var textAnnotation in OfType<DomainTextAnnotation>())
+            _textAnnotationTool.Draw(drawingContext, textAnnotation, toolContext, textAnnotation.Id == SelectedMeasurementId);
         DrawScaleBar(drawingContext);
         drawingContext.Pop();
     }
@@ -516,12 +543,13 @@ public sealed class ZoomImageView : Border
         lengthPixels = lengthMicrometers = 0;
         if (!ScaleBarVisible || !double.IsFinite(MicrometersPerPixel) || MicrometersPerPixel <= 0 ||
             !double.IsFinite(ScaleBarLengthMicrometers) || ScaleBarLengthMicrometers <= 0 ||
-            !double.IsFinite(_scale) || _scale <= 0 || RenderSize.Width <= 16 || RenderSize.Height <= 16)
+            !double.IsFinite(_scale) || _scale <= 0 || RenderSize.Width <= 16 || RenderSize.Height <= 16 ||
+            _imageWidth <= 0 || _imageHeight <= 0)
             return false;
 
         lengthMicrometers = ScaleBarLengthMicrometers;
         lengthPixels = lengthMicrometers / MicrometersPerPixel * _scale;
-        double maxLength = Math.Max(1, RenderSize.Width - 48);
+        double maxLength = Math.Max(1, _imageWidth * _scale - 48);
         if (lengthPixels > maxLength)
         {
             double maxMicrometers = maxLength * MicrometersPerPixel / _scale;
@@ -534,13 +562,21 @@ public sealed class ZoomImageView : Border
         }
         if (!double.IsFinite(lengthPixels) || lengthPixels <= 0) return false;
 
+        // Позиция линейки хранится в долях размеров изображения (а не области
+        // просмотра): ресайз окна и показ/скрытие панелей её на снимке не смещают.
+        Point startImage;
         if (ScaleBarPosition is { } position && double.IsFinite(position.X) && double.IsFinite(position.Y))
-            start = new Point(position.X * RenderSize.Width, position.Y * RenderSize.Height);
+            startImage = new Point(position.X * _imageWidth, position.Y * _imageHeight);
         else
-            start = new Point(RenderSize.Width - lengthPixels - 24, RenderSize.Height - 26);
-        double maxX = Math.Max(8, RenderSize.Width - lengthPixels - 8);
-        double maxY = Math.Max(18, RenderSize.Height - 12);
-        start = new Point(Math.Clamp(start.X, 8, maxX), Math.Clamp(start.Y, 18, maxY));
+            startImage = new Point(
+                _imageWidth - lengthMicrometers / MicrometersPerPixel - 24 / _scale,
+                _imageHeight - 26 / _scale);
+        Point startView = ImageToView(startImage);
+        double minX = _offsetX + 8;
+        double minY = _offsetY + 18;
+        double maxX = Math.Max(minX, _offsetX + _imageWidth * _scale - lengthPixels - 8);
+        double maxY = Math.Max(minY, _offsetY + _imageHeight * _scale - 12);
+        start = new Point(Math.Clamp(startView.X, minX, maxX), Math.Clamp(startView.Y, minY, maxY));
         return true;
     }
 
@@ -573,9 +609,12 @@ public sealed class ZoomImageView : Border
         if (length <= 0) return;
         Vector delta = viewPoint - _scaleBarDragAnchor;
         Point desired = _scaleBarOriginalStart + delta;
-        double x = Math.Clamp(desired.X, 8, Math.Max(8, RenderSize.Width - length - 8));
-        double y = Math.Clamp(desired.Y, 18, Math.Max(18, RenderSize.Height - 12));
-        var normalized = new Point(x / RenderSize.Width, y / RenderSize.Height);
+        double minX = _offsetX + 8;
+        double minY = _offsetY + 18;
+        double x = Math.Clamp(desired.X, minX, Math.Max(minX, _offsetX + _imageWidth * _scale - length - 8));
+        double y = Math.Clamp(desired.Y, minY, Math.Max(minY, _offsetY + _imageHeight * _scale - 12));
+        Point imagePoint = ViewToImage(new Point(x, y));
+        var normalized = new Point(imagePoint.X / _imageWidth, imagePoint.Y / _imageHeight);
         if (ScaleBarPosition == normalized) return;
         SetCurrentValue(ScaleBarPositionProperty, (Point?)normalized);
         BindingOperations.GetBindingExpression(this, ScaleBarPositionProperty)?.UpdateSource();
@@ -587,7 +626,7 @@ public sealed class ZoomImageView : Border
         _isDraggingScaleBar = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
         Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
 
@@ -643,7 +682,8 @@ public sealed class ZoomImageView : Border
     {
         if (_isPanning) EndPanning();
         if (_lineMeasurementTool.IsConstructing || _lineMeasurementTool.IsDraggingHandle || _circleMeasurementTool.IsDraggingHandle || _ellipseMeasurementTool.IsDraggingHandle ||
-            _freeContourMeasurementTool.IsDraggingNode || _rectangleMeasurementTool.IsDraggingHandle || _polylineMeasurementTool.IsDraggingNode || _isDraggingScaleBar)
+            _freeContourMeasurementTool.IsDraggingNode || _rectangleMeasurementTool.IsDraggingHandle || _polylineMeasurementTool.IsDraggingNode || _isDraggingScaleBar ||
+            _pointerAnnotationTool.IsConstructing || _draggingAnnotation is not null)
         {
             _lineMeasurementTool.ClearConstruction();
             _lineMeasurementTool.CancelHandleDrag();
@@ -652,6 +692,8 @@ public sealed class ZoomImageView : Border
             _freeContourMeasurementTool.CancelNodeDrag();
             _rectangleMeasurementTool.CancelHandleDrag();
             _polylineMeasurementTool.CancelNodeDrag();
+            _pointerAnnotationTool.ClearConstruction();
+            _draggingAnnotation = null;
             _isDraggingScaleBar = false;
             if (IsMouseCaptured) ReleaseMouseCapture();
         }
@@ -660,6 +702,7 @@ public sealed class ZoomImageView : Border
         _freeContourMeasurementTool.ClearConstruction();
         _rectangleMeasurementTool.ClearConstruction();
         _polylineMeasurementTool.ClearConstruction();
+        _pointerAnnotationTool.ClearConstruction();
         bool preserveZoom = source is BitmapSource bitmapSource
             && bitmapSource.PixelWidth == _imageWidth
             && bitmapSource.PixelHeight == _imageHeight
@@ -814,6 +857,32 @@ public sealed class ZoomImageView : Border
             e.Handled = true;
             return;
         }
+        if (SelectedPointerId is not null && FindSelectedPointerHandleAt(viewPoint) is { } pointerHandle &&
+            OfType<DomainPointerAnnotation>().FirstOrDefault(item => item.Id == SelectedPointerId) is { } selectedPointer)
+        {
+            if (IsSecondAnnotationClick(selectedPointer.Id, viewPoint, e.ClickCount))
+            {
+                EditAnnotationText(selectedPointer);
+                e.Handled = true;
+                return;
+            }
+            BeginAnnotationDrag(selectedPointer, pointerHandle, viewPoint);
+            e.Handled = true;
+            return;
+        }
+        if (SelectedTextId is not null && FindTextAt(viewPoint) is { } selectedTextAnnotation &&
+            selectedTextAnnotation.Id == SelectedTextId)
+        {
+            if (IsSecondAnnotationClick(selectedTextAnnotation.Id, viewPoint, e.ClickCount))
+            {
+                EditAnnotationText(selectedTextAnnotation);
+                e.Handled = true;
+                return;
+            }
+            BeginAnnotationDrag(selectedTextAnnotation, 0, viewPoint);
+            e.Handled = true;
+            return;
+        }
         if (SelectedEllipseId is not null && FindSelectedEllipseHandleAt(viewPoint) is { } ellipseHandle &&
             double.IsFinite(MicrometersPerPixel) && MicrometersPerPixel > 0)
         {
@@ -843,6 +912,28 @@ public sealed class ZoomImageView : Border
             return;
         }
 
+        if (FindTextAt(viewPoint) is { } textAnnotation)
+        {
+            ClearSelection();
+            SelectedTextId = textAnnotation.Id;
+            Focus();
+            _ = IsSecondAnnotationClick(textAnnotation.Id, viewPoint, e.ClickCount);
+            BeginAnnotationDrag(textAnnotation, 0, viewPoint);
+            e.Handled = true;
+            return;
+        }
+        if (FindPointerAt(viewPoint) is { } pointerAnnotation)
+        {
+            ClearSelection();
+            SelectedPointerId = pointerAnnotation.Id;
+            Focus();
+            _ = IsSecondAnnotationClick(pointerAnnotation.Id, viewPoint, e.ClickCount);
+            int pointerDragHandle = _pointerAnnotationTool.HitTestHandle(
+                pointerAnnotation, viewPoint, CreateMeasurementToolContext()) ?? PointerAnnotationTool.MoveHandle;
+            BeginAnnotationDrag(pointerAnnotation, pointerDragHandle, viewPoint);
+            e.Handled = true;
+            return;
+        }
         if (FindPolylineAt(viewPoint) is { } polyline)
         {
             ClearSelection();
@@ -911,7 +1002,8 @@ public sealed class ZoomImageView : Border
         }
 
         if (SelectedLineId is not null || SelectedCircleId is not null || SelectedEllipseId is not null ||
-            SelectedFreeContourId is not null || SelectedRectangleId is not null || SelectedPolylineId is not null || ScaleBarSelected)
+            SelectedFreeContourId is not null || SelectedRectangleId is not null || SelectedPolylineId is not null ||
+            SelectedPointerId is not null || SelectedTextId is not null || ScaleBarSelected)
         {
             ClearSelection();
             e.Handled = true;
@@ -953,6 +1045,32 @@ public sealed class ZoomImageView : Border
             e.Handled = true;
             return;
         }
+        if (IsTextAnnotationMode)
+        {
+            string? annotationText = PromptAnnotationText("Текст аннотации", string.Empty);
+            if (!string.IsNullOrWhiteSpace(annotationText))
+            {
+                Point textImagePoint = ViewToImage(viewPoint);
+                var newTextAnnotation = new DomainTextAnnotation(Guid.NewGuid(),
+                    textImagePoint.X / _imageWidth, textImagePoint.Y / _imageHeight, annotationText.Trim());
+                Measurements?.Add(newTextAnnotation);
+                ClearSelection();
+                SelectedTextId = newTextAnnotation.Id;
+                Focus();
+                InvalidateVisual();
+            }
+            e.Handled = true;
+            return;
+        }
+        if (IsPointerAnnotationMode)
+        {
+            if (!Mouse.Capture(this, CaptureMode.Element)) return;
+            _pointerAnnotationTool.BeginConstruction(ViewToImage(viewPoint));
+            Cursor = Cursors.Cross;
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (IsLineMeasurementMode)
         {
             if (!double.IsFinite(MicrometersPerPixel) || MicrometersPerPixel <= 0) return;
@@ -977,6 +1095,13 @@ public sealed class ZoomImageView : Border
         {
             UpdateScaleBarDrag(e.GetPosition(this));
             if (Mouse.LeftButton != MouseButtonState.Pressed) EndScaleBarDrag();
+            e.Handled = true;
+            return;
+        }
+        if (_draggingAnnotation is not null)
+        {
+            UpdateAnnotationDrag(e.GetPosition(this));
+            if (Mouse.LeftButton != MouseButtonState.Pressed) EndAnnotationDrag();
             e.Handled = true;
             return;
         }
@@ -1026,6 +1151,13 @@ public sealed class ZoomImageView : Border
             e.Handled = true;
             return;
         }
+        if (_pointerAnnotationTool.IsConstructing)
+        {
+            _pointerAnnotationTool.UpdateConstruction(ViewToImage(e.GetPosition(this)));
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (_lineMeasurementTool.IsConstructing)
         {
             if (Mouse.LeftButton != MouseButtonState.Pressed)
@@ -1044,16 +1176,19 @@ public sealed class ZoomImageView : Border
             Cursor = IsScaleBarHit(pointer) || FindDisplacementCurveAt(pointer) is not null ||
                 FindSelectedPolylineNodeAt(pointer) is not null || FindSelectedRectangleHandleAt(pointer) is not null ||
                 FindSelectedFreeContourNodeAt(pointer) is not null || FindSelectedEllipseHandleAt(pointer) is not null ||
-                FindSelectedCircleHandleAt(pointer) is not null || FindSelectedHandleAt(pointer) is not null
+                FindSelectedCircleHandleAt(pointer) is not null || FindSelectedHandleAt(pointer) is not null ||
+                FindSelectedPointerHandleAt(pointer) is not null ||
+                (SelectedTextId is not null && FindTextAt(pointer) is not null)
                 ? Cursors.SizeAll
-                : FindPolylineAt(pointer) is not null || FindRectangleAt(pointer) is not null ||
+                : FindTextAt(pointer) is not null || FindPointerAt(pointer) is not null ||
+                    FindPolylineAt(pointer) is not null || FindRectangleAt(pointer) is not null ||
                     FindFreeContourAt(pointer) is not null || FindEllipseAt(pointer) is not null ||
                     FindCircleAt(pointer) is not null || FindLineAt(pointer) is not null
                     ? Cursors.Hand
                     : IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-                        IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+                        IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
             if (IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-                IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode) return;
+                IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode) return;
         }
         if (!_isPanning) return;
         if (Mouse.LeftButton != MouseButtonState.Pressed)
@@ -1079,6 +1214,13 @@ public sealed class ZoomImageView : Border
         {
             UpdateScaleBarDrag(e.GetPosition(this));
             EndScaleBarDrag();
+            e.Handled = true;
+            return;
+        }
+        if (_draggingAnnotation is not null)
+        {
+            UpdateAnnotationDrag(e.GetPosition(this));
+            EndAnnotationDrag();
             e.Handled = true;
             return;
         }
@@ -1124,6 +1266,13 @@ public sealed class ZoomImageView : Border
             e.Handled = true;
             return;
         }
+        if (_pointerAnnotationTool.IsConstructing)
+        {
+            _pointerAnnotationTool.UpdateConstruction(ViewToImage(e.GetPosition(this)));
+            CompletePointer();
+            e.Handled = true;
+            return;
+        }
         if (_lineMeasurementTool.IsConstructing)
         {
             _lineMeasurementTool.UpdateConstruction(ViewToImage(e.GetPosition(this)));
@@ -1144,6 +1293,8 @@ public sealed class ZoomImageView : Border
         SelectedFreeContourId = null;
         SelectedRectangleId = null;
         SelectedPolylineId = null;
+        SelectedPointerId = null;
+        SelectedTextId = null;
         ScaleBarSelected = false;
     }
 
@@ -1251,7 +1402,7 @@ public sealed class ZoomImageView : Border
     {
         _circleMeasurementTool.CancelHandleDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
     private DomainRectangleMeasurement? FindRectangleAt(Point viewPoint)
@@ -1301,7 +1452,7 @@ public sealed class ZoomImageView : Border
         _rectangleMeasurementTool.CancelHandleDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
         Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
     private DomainPolylineMeasurement? FindDisplacementCurveAt(Point viewPoint)
@@ -1373,7 +1524,7 @@ public sealed class ZoomImageView : Border
         _polylineMeasurementTool.CancelNodeDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
         Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode ||
-            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+            IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
     private DomainFreeContourMeasurement? FindFreeContourAt(Point viewPoint)
@@ -1421,7 +1572,7 @@ public sealed class ZoomImageView : Border
     {
         _freeContourMeasurementTool.CancelNodeDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
     private DomainEllipseMeasurement? FindEllipseAt(Point viewPoint)
@@ -1470,7 +1621,7 @@ public sealed class ZoomImageView : Border
     {
         _ellipseMeasurementTool.CancelHandleDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
 
     private DomainLineMeasurement? FindLineAt(Point viewPoint)
@@ -1519,8 +1670,183 @@ public sealed class ZoomImageView : Border
     {
         _lineMeasurementTool.CancelHandleDrag();
         if (IsMouseCaptured) ReleaseMouseCapture();
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
     }
+
+    private DomainPointerAnnotation? FindPointerAt(Point viewPoint)
+    {
+        MeasurementToolContext context = CreateMeasurementToolContext();
+        DomainPointerAnnotation[] pointers = OfType<DomainPointerAnnotation>().ToArray();
+        for (int i = pointers.Length - 1; i >= 0; i--)
+            if (_pointerAnnotationTool.HitTest(pointers[i], viewPoint, context)) return pointers[i];
+        return null;
+    }
+
+    private DomainTextAnnotation? FindTextAt(Point viewPoint)
+    {
+        MeasurementToolContext context = CreateMeasurementToolContext();
+        DomainTextAnnotation[] texts = OfType<DomainTextAnnotation>().ToArray();
+        for (int i = texts.Length - 1; i >= 0; i--)
+            if (_textAnnotationTool.HitTest(texts[i], viewPoint, context)) return texts[i];
+        return null;
+    }
+
+    private int? FindSelectedPointerHandleAt(Point viewPoint)
+    {
+        if (SelectedPointerId is not { } selectedId) return null;
+        var pointer = OfType<DomainPointerAnnotation>().FirstOrDefault(item => item.Id == selectedId);
+        return pointer is null ? null : _pointerAnnotationTool.HitTestHandle(
+            pointer, viewPoint, CreateMeasurementToolContext());
+    }
+
+    private bool IsSecondAnnotationClick(Guid annotationId, Point viewPoint, int clickCount)
+    {
+        DateTime now = DateTime.UtcNow;
+        bool second = clickCount >= 2
+            || (_lastAnnotationClickId == annotationId
+                && (now - _lastAnnotationClickUtc).TotalMilliseconds < 600
+                && (viewPoint - _lastAnnotationClickPoint).Length < 16);
+        _lastAnnotationClickId = annotationId;
+        _lastAnnotationClickUtc = now;
+        _lastAnnotationClickPoint = viewPoint;
+        return second;
+    }
+
+    private void BeginAnnotationDrag(IMeasurementFigure figure, int handleIndex, Point viewPoint)
+    {
+        if (_imageWidth <= 0 || _imageHeight <= 0 || !Mouse.Capture(this, CaptureMode.Element)) return;
+        _draggingAnnotation = figure;
+        _annotationDragHandle = handleIndex;
+        _annotationDragAnchorImage = ViewToImage(viewPoint);
+        if (figure is DomainPointerAnnotation pointer)
+        {
+            _annotationDragOriginalTipImage = new Point(pointer.TipX * _imageWidth, pointer.TipY * _imageHeight);
+            _annotationDragOriginalTailImage = new Point(pointer.TailX * _imageWidth, pointer.TailY * _imageHeight);
+        }
+        else if (figure is DomainTextAnnotation text)
+        {
+            _annotationDragOriginalTextImage = new Point(text.X * _imageWidth, text.Y * _imageHeight);
+        }
+        Cursor = Cursors.SizeAll;
+    }
+
+    private void UpdateAnnotationDrag(Point viewPoint)
+    {
+        if (_draggingAnnotation is not { } original || _imageWidth <= 0 || _imageHeight <= 0) return;
+        Point current = ViewToImage(viewPoint);
+        if (original is DomainPointerAnnotation pointer)
+        {
+            Point tip = _annotationDragOriginalTipImage;
+            Point tail = _annotationDragOriginalTailImage;
+            if (_annotationDragHandle == PointerAnnotationTool.TipHandle)
+            {
+                tip = current;
+            }
+            else if (_annotationDragHandle == PointerAnnotationTool.TailHandle)
+            {
+                tail = current;
+            }
+            else
+            {
+                Vector delta = current - _annotationDragAnchorImage;
+                delta.X = Math.Clamp(delta.X, -Math.Min(tip.X, tail.X), _imageWidth - Math.Max(tip.X, tail.X));
+                delta.Y = Math.Clamp(delta.Y, -Math.Min(tip.Y, tail.Y), _imageHeight - Math.Max(tip.Y, tail.Y));
+                tip += delta;
+                tail += delta;
+            }
+            ReplaceMeasurement(pointer with
+            {
+                TipX = tip.X / _imageWidth,
+                TipY = tip.Y / _imageHeight,
+                TailX = tail.X / _imageWidth,
+                TailY = tail.Y / _imageHeight,
+            });
+        }
+        else if (original is DomainTextAnnotation text)
+        {
+            Point anchor = _annotationDragOriginalTextImage + (current - _annotationDragAnchorImage);
+            anchor = new Point(
+                Math.Clamp(anchor.X, 0, _imageWidth),
+                Math.Clamp(anchor.Y, 0, _imageHeight));
+            ReplaceMeasurement(text with
+            {
+                X = anchor.X / _imageWidth,
+                Y = anchor.Y / _imageHeight,
+            });
+        }
+    }
+
+    private void EndAnnotationDrag()
+    {
+        _draggingAnnotation = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
+    }
+
+    private void CompletePointer()
+    {
+        Point tip = _pointerAnnotationTool.ConstructionTipImage;
+        Point tail = _pointerAnnotationTool.ConstructionTailImage;
+        // Щелчок без перетаскивания: хвост по умолчанию вверх-вправо от острия.
+        if ((tail - tip).Length * _scale < 8)
+        {
+            tail = new Point(
+                Math.Clamp(tip.X + 90 / _scale, 0, _imageWidth),
+                Math.Clamp(tip.Y - 60 / _scale, 0, _imageHeight));
+        }
+        DomainPointerAnnotation? pointer = _pointerAnnotationTool.CreateMeasurement(
+            Guid.NewGuid(), tip, tail, _imageWidth, _imageHeight, string.Empty);
+        _pointerAnnotationTool.ClearConstruction();
+        if (pointer is not null)
+        {
+            Measurements?.Add(pointer);
+            ClearSelection();
+            SelectedPointerId = pointer.Id;
+        }
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
+        InvalidateVisual();
+    }
+
+    private void EditAnnotationText(IMeasurementFigure figure)
+    {
+        string title = figure is DomainPointerAnnotation ? "Подпись указателя" : "Текст аннотации";
+        string current = figure switch
+        {
+            DomainPointerAnnotation pointer => pointer.Text,
+            DomainTextAnnotation text => text.Text,
+            _ => string.Empty,
+        };
+        string? result = PromptAnnotationText(title, current);
+        if (result is null) return;
+        result = result.Trim();
+        if (figure is DomainTextAnnotation textAnnotation && result.Length == 0)
+        {
+            if (Measurements is not null)
+            {
+                for (int i = 0; i < Measurements.Count; i++)
+                {
+                    if (Measurements[i].GetType() == typeof(DomainTextAnnotation) && Measurements[i].Id == textAnnotation.Id)
+                    {
+                        Measurements.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+        }
+        else if (figure is DomainPointerAnnotation pointerAnnotation)
+        {
+            ReplaceMeasurement(pointerAnnotation with { Text = result });
+        }
+        else if (figure is DomainTextAnnotation textAnnotation2)
+        {
+            ReplaceMeasurement(textAnnotation2 with { Text = result });
+        }
+        InvalidateVisual();
+    }
+
+    private string? PromptAnnotationText(string title, string initialText) =>
+        AnnotationTextDialog.Prompt(Window.GetWindow(this), title, initialText);
 
     private Point ViewToImage(Point viewPoint) => new(
         Math.Clamp((viewPoint.X - _offsetX) / _scale, 0, _imageWidth),
@@ -1532,7 +1858,7 @@ public sealed class ZoomImageView : Border
             MicrometersPerPixel, out DomainLineMeasurement? line) && line is not null)
             Measurements?.Add(line);
         if (IsMouseCaptured) ReleaseMouseCapture();
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
         InvalidateVisual();
     }
 
@@ -1545,16 +1871,18 @@ public sealed class ZoomImageView : Border
         _rectangleMeasurementTool.CancelHandleDrag();
         _polylineMeasurementTool.CancelNodeDrag();
         _freeContourMeasurementTool.CancelNodeDrag();
+        _pointerAnnotationTool.ClearConstruction();
+        _draggingAnnotation = null;
         _isPanning = false;
         _isDraggingScaleBar = false;
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
         InvalidateVisual();
     }
 
     private void EndPanning()
     {
         _isPanning = false;
-        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode ? Cursors.Cross : null;
+        Cursor = IsLineMeasurementMode || IsCircleMeasurementMode || IsEllipseMeasurementMode || IsFreeContourMeasurementMode || IsRectangleMeasurementMode || IsPolylineMeasurementMode || IsPointerAnnotationMode || IsTextAnnotationMode ? Cursors.Cross : null;
         if (IsMouseCaptured) ReleaseMouseCapture();
     }
 

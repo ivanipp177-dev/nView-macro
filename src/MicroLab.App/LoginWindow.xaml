@@ -33,8 +33,18 @@
             <TextBlock Text="Пароль" VerticalAlignment="Center"/>
             <PasswordBox x:Name="PasswordInput" Grid.Column="1" MinHeight="30" PasswordChanged="PasswordChanged"/>
         </Grid>
-        <TextBlock Grid.Row="3" x:Name="HintText" Foreground="#FF65717D" TextWrapping="Wrap"
-                   Margin="110,8,0,0"/>
+        <StackPanel Grid.Row="3" Margin="110,8,0,0">
+            <TextBlock x:Name="HintText" Foreground="#FF65717D" TextWrapping="Wrap"/>
+            <StackPanel x:Name="SuperPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                <TextBlock Text="Вход Super (системные настройки)" FontWeight="SemiBold" Foreground="#FF23466B"/>
+                <TextBlock x:Name="SuperKeyHint" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Обнаружен USB-ключ Super — вход возможен без пароля."/>
+                <PasswordBox x:Name="SuperPasswordInput" MinHeight="30" Margin="0,6,0,6"
+                             KeyDown="SuperPassword_KeyDown" ToolTip="Пароль Super"/>
+                <Button x:Name="SuperLoginButton" Content="Войти как Super" Click="SuperLogin_Click"
+                        HorizontalAlignment="Left" MinWidth="150" Padding="10,5"/>
+            </StackPanel>
+        </StackPanel>
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="LoginButton" Content="Войти" IsDefault="True" Click="Login_Click"
                     MinWidth="96" Padding="10,5" Margin="0,0,8,0"/>

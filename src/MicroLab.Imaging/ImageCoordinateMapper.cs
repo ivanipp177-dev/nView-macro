@@ -31,6 +31,11 @@ public static class ImageCoordinateMapper
             PolylineMeasurement item => new PixelPolylineFigure(item.Id,
                 item.Vertices.Select(point => new PixelPoint(point.X * imageWidth, point.Y * imageHeight)).ToArray(),
                 item.LengthMicrometers),
+            PointerAnnotation item => new PixelPointerAnnotation(item.Id,
+                item.TipX * imageWidth, item.TipY * imageHeight,
+                item.TailX * imageWidth, item.TailY * imageHeight, item.Text),
+            TextAnnotation item => new PixelTextAnnotation(item.Id,
+                item.X * imageWidth, item.Y * imageHeight, item.Text),
             _ => throw new NotSupportedException($"Неподдерживаемый тип измерения: {figure.GetType().FullName}"),
         };
     }
@@ -61,6 +66,11 @@ public static class ImageCoordinateMapper
             PixelPolylineFigure item => new PolylineMeasurement(item.Id,
                 item.Vertices.Select(point => new MeasurementPoint(point.X / imageWidth, point.Y / imageHeight)).ToArray(),
                 item.LengthMicrometers),
+            PixelPointerAnnotation item => new PointerAnnotation(item.Id,
+                item.TipX / imageWidth, item.TipY / imageHeight,
+                item.TailX / imageWidth, item.TailY / imageHeight, item.Text),
+            PixelTextAnnotation item => new TextAnnotation(item.Id,
+                item.X / imageWidth, item.Y / imageHeight, item.Text),
             _ => throw new NotSupportedException($"Неподдерживаемый тип измерения: {figure.GetType().FullName}"),
         };
     }

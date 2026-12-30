@@ -99,7 +99,9 @@ public sealed partial class MainViewModel
         ? "Остановить захват кадров; после остановки массив будет автоматически сохранён."
         : EdfCapturedFrameCount > 0
             ? "Начать новый захват фокусного стека; приложение запросит подтверждение перед заменой текущего буфера."
-            : "Начать захват кадров видеорежима для будущей EDF-обработки.";
+            : !HasLicensedFeature(LicenseFeatures.Edf)
+                ? $"EDF недоступна: {LicenseStatusText}. Нужна действующая лицензия с функцией edf для открытой камеры."
+                : "Начать захват кадров видеорежима для будущей EDF-обработки.";
     public string EdfPreprocessButtonText => IsEdfPreprocessing
         ? "Стекинг…"
         : EdfCapturedFrameCount > 0 ? $"Стекинг ({EdfCapturedFrameCount})" : "Стекинг EDF";
@@ -196,6 +198,7 @@ public sealed partial class MainViewModel
             ApplySavedEdfResolutionDefault();
             ApplyStartupCameraControls();
             Status = $"Открыта: {cam.Info.Name}";
+            RefreshLicenseState();
         }
         catch (Exception ex)
         {
@@ -225,6 +228,7 @@ public sealed partial class MainViewModel
         Status = "Камера закрыта";
         FrameInfo = "";
         RecordInfo = "";
+        RefreshLicenseState();
         NotifyState();
     }
 

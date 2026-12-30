@@ -37,6 +37,8 @@ public sealed partial class MainViewModel
             IsFreeContourMeasurementMode = false;
             IsRectangleMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         if (_resultsTab is not null)
             _resultsTab.Measurements.CollectionChanged -= OnMeasurementResultsCollectionChanged;
@@ -213,17 +215,14 @@ public sealed partial class MainViewModel
         return rounded.ToString(format, CultureInfo.CurrentCulture);
     }
 
-    public void SaveMeasurementResultsCsv(string path)
-    {
-        if (MeasurementResultRows.Count == 0)
-            throw new InvalidOperationException("Нет измерений для экспорта.");
-        var csv = new StringBuilder("Фигура;Значение;Дополнительно\r\n");
-        foreach (MeasurementResultRow row in MeasurementResultRows)
-            csv.Append(CsvField(row.Figure)).Append(';')
-                .Append(CsvField(row.Values)).Append(';')
-                .Append(CsvField(row.Details)).Append("\r\n");
-        File.WriteAllText(Path.GetFullPath(path), csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-    }
+    /// <summary>Путь к личному Markdown-шаблону отчёта текущего пользователя.</summary>
+    public string ReportTemplateFilePath => ReportTemplateService.GetUserTemplatePath(_identity.Login);
+
+    /// <summary>Текст действующего шаблона отчёта для редактирования (личный файл, общий или стандартный).</summary>
+    public string LoadReportTemplateForEdit() => ReportTemplateService.LoadTemplate(_identity.Login);
+
+    /// <summary>Сохраняет шаблон отчёта в личный файл текущего пользователя.</summary>
+    public void SaveReportTemplate(string template) => ReportTemplateService.SaveTemplate(_identity.Login, template);
 
     public void GenerateMeasurementReport(ReportHeaderSettings? reportHeader = null)
     {
@@ -255,24 +254,15 @@ public sealed partial class MainViewModel
             : new DateTimeOffset(File.GetCreationTime(snapshot.Path));
 
         reportHeader ??= ReportHeaderSettings.Empty;
-        var markdown = new StringBuilder();
-        AppendHeaderLine(markdown, "Организация", reportHeader.Organization);
-        AppendHeaderLine(markdown, "Лаборатория", reportHeader.Laboratory);
-        AppendHeaderLine(markdown, "Контакты", reportHeader.Contacts);
-        if (markdown.Length > 0) markdown.AppendLine();
-        markdown.AppendLine($"## Отчёт измерений — {MarkdownCell(stem)}");
-        markdown.AppendLine();
-        markdown.AppendLine($"**Описание образца:** {MarkdownCell(SampleDescription).Replace("\n", "<br>", StringComparison.Ordinal)}");
-        markdown.AppendLine();
-        markdown.AppendLine($"**Оператор:** {MarkdownCell(_identity.FullName)}");
-        markdown.AppendLine();
-        if (!string.IsNullOrWhiteSpace(_preferences.MicroscopeModel))
+        var measurementsTable = new StringBuilder();
+        measurementsTable.AppendLine("| Фигура | Результат | Дополнительные сведения |");
+        measurementsTable.AppendLine("|---|---|---|");
+        foreach (MeasurementResultRow row in MeasurementResultRows)
         {
-            markdown.AppendLine($"**Модель микроскопа:** {MarkdownCell(_preferences.MicroscopeModel)}");
-            markdown.AppendLine();
+            string details = MarkdownCell(row.Details).Replace("\n", "<br>", StringComparison.Ordinal);
+            measurementsTable.AppendLine($"| {MarkdownCell(row.Figure)} | {MarkdownCell(row.Values)} | {details} |");
         }
-        markdown.AppendLine($"- **Изображение:** [{MarkdownCell(imageName)}]({Uri.EscapeDataString(imageName)})");
-        markdown.AppendLine($"**Дата съёмки:** {captureDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}{(hasCaptureTimestamp ? string.Empty : " (по дате создания файла)")} | **Дата отчёта:** {reportDate:yyyy-MM-dd HH:mm:ss}");
+
         int reportWidth = snapshot.Metadata?.Camera is { Width: > 0 } cameraInfo ? cameraInfo.Width : snapshot.Image.PixelWidth;
         int reportHeight = snapshot.Metadata?.Camera is { Height: > 0 } cameraSize ? cameraSize.Height : snapshot.Image.PixelHeight;
         string reportMagnification = snapshot.Metadata is { ObjectiveMagnification: > 0 } imageInfo
@@ -280,24 +270,36 @@ public sealed partial class MainViewModel
         double? frontLens = snapshot.Metadata?.CalibrationKey?.FrontLensMagnification
             ?? snapshot.Metadata?.CalibrationReferenceKey?.FrontLensMagnification;
         string reportFrontLens = frontLens is > 0 ? $"{frontLens.Value:0.##}×" : "—";
-        markdown.AppendLine($"**Разрешение:** {reportWidth}×{reportHeight} px | **Увеличение:** {reportMagnification} | **Фронтальная линза:** {reportFrontLens}");
-        markdown.AppendLine();
-        markdown.AppendLine($"![Снимок с линиями измерений]({Uri.EscapeDataString(illustratedImageName)})");
-        markdown.AppendLine();
-        markdown.AppendLine("| Фигура | Результат | Дополнительные сведения |");
-        markdown.AppendLine("|---|---|---|");
-        foreach (MeasurementResultRow row in MeasurementResultRows)
+        string Cell(string? value) => MarkdownCell(string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim());
+        var reportValues = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            string details = MarkdownCell(row.Details).Replace("\n", "<br>", StringComparison.Ordinal);
-            markdown.AppendLine($"| {MarkdownCell(row.Figure)} | {MarkdownCell(row.Values)} | {details} |");
-        }
-        markdown.AppendLine();
-        markdown.AppendLine("### Заключение");
-        markdown.AppendLine();
-        if (!string.IsNullOrWhiteSpace(Conclusion))
-            markdown.AppendLine(MarkdownCell(Conclusion).Replace("\n", "<br>", StringComparison.Ordinal));
-
-        string content = markdown.ToString();
+            ["Организация"] = Cell(reportHeader.Organization),
+            ["Лаборатория"] = Cell(reportHeader.Laboratory),
+            ["Контакты"] = Cell(reportHeader.Contacts),
+            ["Заголовок"] = MarkdownCell(stem),
+            ["ОписаниеОбразца"] = MarkdownCell(SampleDescription).Replace("\n", "<br>", StringComparison.Ordinal),
+            ["Оператор"] = MarkdownCell(_identity.FullName),
+            ["МодельМикроскопа"] = Cell(_preferences.MicroscopeModel),
+            ["Изображение"] = MarkdownCell(imageName),
+            ["СсылкаНаИзображение"] =
+                $"[{MarkdownCell(imageName)}]({Uri.EscapeDataString(imageName)})",
+            ["ДатаСъёмки"] =
+                $"{captureDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}{(hasCaptureTimestamp ? string.Empty : " (по дате создания файла)")}",
+            ["ДатаОтчёта"] = $"{reportDate:yyyy-MM-dd HH:mm:ss}",
+            ["Разрешение"] = $"{reportWidth}×{reportHeight}",
+            ["Ширина"] = reportWidth.ToString(CultureInfo.CurrentCulture),
+            ["Высота"] = reportHeight.ToString(CultureInfo.CurrentCulture),
+            ["Увеличение"] = reportMagnification,
+            ["ФронтальнаяЛинза"] = reportFrontLens,
+            ["Камера"] = Cell(snapshot.Metadata?.Camera?.DeviceName),
+            ["СнимокПуть"] = MarkdownCell(snapshot.Path),
+            ["Иллюстрация"] = $"![Снимок с линиями измерений]({Uri.EscapeDataString(illustratedImageName)})",
+            ["ИллюстрацияИмя"] = MarkdownCell(illustratedImageName),
+            ["ТаблицаИзмерений"] = measurementsTable.ToString().TrimEnd('\r', '\n'),
+            ["Заключение"] = MarkdownCell(Conclusion).Replace("\n", "<br>", StringComparison.Ordinal),
+        };
+        string template = ReportTemplateService.LoadTemplate(_identity.Login);
+        string content = ReportTemplateService.Render(template, reportValues);
         File.WriteAllText(reportPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         WorkspaceTabs.Add(new MarkdownReportTab(reportPath, content));
         SelectedWorkspaceTab = WorkspaceTabs[^1];
@@ -312,18 +314,11 @@ public sealed partial class MainViewModel
         return "EDF_" + match.Groups[1].Value[2..] + match.Groups[2].Value;
     }
 
-    private static void AppendHeaderLine(StringBuilder markdown, string label, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return;
-        markdown.AppendLine($"**{label}:** {MarkdownCell(value.Trim())}");
-    }
 
     private static string MarkdownCell(string? value) =>
         (value ?? string.Empty).Replace("|", "\\|", StringComparison.Ordinal)
             .Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal);
 
-    private static string CsvField(string value) =>
-        "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private void OnTrackedViewportTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -342,6 +337,8 @@ public sealed partial class MainViewModel
         tab.SelectedFreeContourId = null;
         tab.SelectedRectangleId = null;
         tab.SelectedPolylineId = null;
+        tab.SelectedPointerId = null;
+        tab.SelectedTextId = null;
         tab.ScaleBarSelected = false;
     }
 
@@ -354,6 +351,8 @@ public sealed partial class MainViewModel
         IsFreeContourMeasurementMode = false;
         IsRectangleMeasurementMode = false;
         IsPolylineMeasurementMode = false;
+        IsPointerAnnotationMode = false;
+        IsTextAnnotationMode = false;
     }
 
     [RelayCommand]
@@ -367,18 +366,24 @@ public sealed partial class MainViewModel
         IsFreeContourMeasurementMode = false;
         IsRectangleMeasurementMode = false;
         IsPolylineMeasurementMode = false;
+        IsPointerAnnotationMode = false;
+        IsTextAnnotationMode = false;
         tab.LineMeasurements.Clear();
         tab.CircleMeasurements.Clear();
         tab.EllipseMeasurements.Clear();
         tab.FreeContourMeasurements.Clear();
         tab.RectangleMeasurements.Clear();
         tab.PolylineMeasurements.Clear();
+        tab.PointerAnnotations.Clear();
+        tab.TextAnnotations.Clear();
         tab.SelectedLineId = null;
         tab.SelectedCircleId = null;
         tab.SelectedEllipseId = null;
         tab.SelectedFreeContourId = null;
         tab.SelectedRectangleId = null;
         tab.SelectedPolylineId = null;
+        tab.SelectedPointerId = null;
+        tab.SelectedTextId = null;
     }
 
     public bool DeleteSelectedMeasurement()
@@ -428,6 +433,24 @@ public sealed partial class MainViewModel
             tab.SelectedPolylineId = null;
             if (polyline is null) return false;
             tab.PolylineMeasurements.Remove(polyline);
+            return true;
+        }
+
+        if (tab.SelectedPointerId is { } pointerId)
+        {
+            var pointer = tab.PointerAnnotations.FirstOrDefault(item => item.Id == pointerId);
+            tab.SelectedPointerId = null;
+            if (pointer is null) return false;
+            tab.PointerAnnotations.Remove(pointer);
+            return true;
+        }
+
+        if (tab.SelectedTextId is { } textId)
+        {
+            var text = tab.TextAnnotations.FirstOrDefault(item => item.Id == textId);
+            tab.SelectedTextId = null;
+            if (text is null) return false;
+            tab.TextAnnotations.Remove(text);
             return true;
         }
 

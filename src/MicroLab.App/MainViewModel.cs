@@ -63,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _identity = identity;
         _preferencesOwnerId = identity.Id;
         _logger = logger;
-        _preferences = AppPreferences.Load(identity.Id, importLegacySettings: identity.Role == AccessRole.Admin);
+        _preferences = AppPreferences.Load(identity.Id, importLegacySettings: identity.IsAdmin);
         _duplicateLinearDimensionsInPixels = _preferences.DuplicateLinearDimensionsInPixels;
         LoadRecentFiles();
         _calibrationRecords = CalibrationStore.Load();
@@ -135,6 +135,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isFreeContourMeasurementMode;
     [ObservableProperty] private bool _isRectangleMeasurementMode;
     [ObservableProperty] private bool _isPolylineMeasurementMode;
+    [ObservableProperty] private bool _isPointerAnnotationMode;
+    [ObservableProperty] private bool _isTextAnnotationMode;
     [ObservableProperty] private bool _isResultsPanelOpen = true;
     [ObservableProperty] private CodecItem _selectedCodec;
     [ObservableProperty] private string _outputDirectory;
@@ -223,7 +225,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsEllipseMeasurementMode ? MeasurementToolKind.Ellipse :
         IsFreeContourMeasurementMode ? MeasurementToolKind.FreeContour :
         IsRectangleMeasurementMode ? MeasurementToolKind.Rectangle :
-        IsPolylineMeasurementMode ? MeasurementToolKind.Polyline : MeasurementToolKind.None;
+        IsPolylineMeasurementMode ? MeasurementToolKind.Polyline :
+        IsPointerAnnotationMode ? MeasurementToolKind.Pointer :
+        IsTextAnnotationMode ? MeasurementToolKind.Text : MeasurementToolKind.None;
     public bool HasMeasurementOverlay => SelectedWorkspaceTab is { } tab &&
         (tab.Measurements.Count > 0 || tab.ScaleBarVisible);
     public string SelectedImageInfo => SelectedWorkspaceTab is SnapshotTab snapshot
@@ -418,6 +422,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsFreeContourMeasurementMode = false;
             IsRectangleMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }
@@ -431,6 +437,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsFreeContourMeasurementMode = false;
             IsRectangleMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }
@@ -444,6 +452,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsFreeContourMeasurementMode = false;
             IsRectangleMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }
@@ -457,6 +467,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsEllipseMeasurementMode = false;
             IsRectangleMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }
@@ -470,6 +482,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsEllipseMeasurementMode = false;
             IsFreeContourMeasurementMode = false;
             IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }
@@ -483,6 +497,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsEllipseMeasurementMode = false;
             IsFreeContourMeasurementMode = false;
             IsRectangleMeasurementMode = false;
+            IsPointerAnnotationMode = false;
+            IsTextAnnotationMode = false;
+        }
+        OnPropertyChanged(nameof(ActiveMeasurementTool));
+    }
+
+    partial void OnIsPointerAnnotationModeChanged(bool value)
+    {
+        if (value)
+        {
+            IsLineMeasurementMode = false;
+            IsCircleMeasurementMode = false;
+            IsEllipseMeasurementMode = false;
+            IsFreeContourMeasurementMode = false;
+            IsRectangleMeasurementMode = false;
+            IsPolylineMeasurementMode = false;
+            IsTextAnnotationMode = false;
+        }
+        OnPropertyChanged(nameof(ActiveMeasurementTool));
+    }
+
+    partial void OnIsTextAnnotationModeChanged(bool value)
+    {
+        if (value)
+        {
+            IsLineMeasurementMode = false;
+            IsCircleMeasurementMode = false;
+            IsEllipseMeasurementMode = false;
+            IsFreeContourMeasurementMode = false;
+            IsRectangleMeasurementMode = false;
+            IsPolylineMeasurementMode = false;
+            IsPointerAnnotationMode = false;
         }
         OnPropertyChanged(nameof(ActiveMeasurementTool));
     }

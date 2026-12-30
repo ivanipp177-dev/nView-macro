@@ -58,7 +58,8 @@ internal static class MarkdownDocxExporter
         var body = new XElement(W + "body");
         var imageRelationships = new List<(string Id, string Target)>();
         int imageCount = 0;
-        string[] lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        string[] lines = MarkdownText.StripHtmlComments(markdown)
+            .Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
         for (int i = 0; i < lines.Length;)
         {
             string line = lines[i];

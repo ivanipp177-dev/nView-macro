@@ -10,6 +10,8 @@ namespace MicroLab.Imaging;
 [JsonDerivedType(typeof(PixelFreeContourFigure), "freeContour")]
 [JsonDerivedType(typeof(PixelRectangleFigure), "rectangle")]
 [JsonDerivedType(typeof(PixelPolylineFigure), "polyline")]
+[JsonDerivedType(typeof(PixelPointerAnnotation), "pointer")]
+[JsonDerivedType(typeof(PixelTextAnnotation), "text")]
 public abstract record PixelMeasurementFigure(Guid Id);
 
 public readonly record struct PixelPoint(double X, double Y);
@@ -40,4 +42,12 @@ public sealed record PixelRectangleFigure(
 
 public sealed record PixelPolylineFigure(
     Guid Id, PixelPoint[] Vertices, double LengthMicrometers)
+    : PixelMeasurementFigure(Id);
+
+public sealed record PixelPointerAnnotation(
+    Guid Id, double TipX, double TipY, double TailX, double TailY, string Text)
+    : PixelMeasurementFigure(Id);
+
+public sealed record PixelTextAnnotation(
+    Guid Id, double X, double Y, string Text)
     : PixelMeasurementFigure(Id);

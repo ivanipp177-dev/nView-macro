@@ -29,7 +29,9 @@ public sealed partial class MainViewModel
         .Where(method => _identity.IsAdmin || _identity.AllowedMethodIds.Contains(method.Id, StringComparer.OrdinalIgnoreCase))
         .ToArray();
     public bool IsAdmin => _identity.IsAdmin;
+    public bool IsSuper => _identity.IsSuper;
     public bool HasMethods => Methods.Count > 0;
+    public string MethodsMenuHeader => HasMethods ? "Методики" : "Методики (нет доступных)";
     public bool IsEditingOtherEnvironment => !string.Equals(_preferencesOwnerId, _identity.Id, StringComparison.OrdinalIgnoreCase);
     public string UserDisplayText => $"Пользователь: {_identity.FullName} · логин: {_identity.Login} ({RoleDisplayName(_identity.Role)})";
     public string EnvironmentDisplayText => IsEditingOtherEnvironment

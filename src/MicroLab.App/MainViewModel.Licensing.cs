@@ -44,6 +44,7 @@ public sealed partial class MainViewModel
         LicenseState = LicenseService.Evaluate(serial);
         OnPropertyChanged(nameof(IsDemoMode));
         OnPropertyChanged(nameof(LicenseStatusText));
+        OnPropertyChanged(nameof(EdfCaptureButtonToolTip));
         ToggleEdfCaptureCommand?.NotifyCanExecuteChanged();
     }
 

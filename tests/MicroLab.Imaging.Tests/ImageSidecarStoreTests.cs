@@ -52,6 +52,8 @@ public sealed class ImageSidecarStoreTests
             new FreeContourMeasurement(Guid.NewGuid(), [new(0.1, 0.1), new(0.8, 0.1), new(0.5, 0.7)], 123),
             new RectangleMeasurement(Guid.NewGuid(), 0.5, 0.5, 0.2, 0.1, 0.4, 40, 20),
             new PolylineMeasurement(Guid.NewGuid(), [new(0.1, 0.2), new(0.5, 0.8)], 15),
+            new PointerAnnotation(Guid.NewGuid(), 0.3, 0.4, 0.45, 0.25, "дефект"),
+            new TextAnnotation(Guid.NewGuid(), 0.12, 0.18, "комментарий"),
         };
         var metadata = new ImageDocumentMetadata
         {
@@ -95,7 +97,7 @@ public sealed class ImageSidecarStoreTests
             Assert.Equal(new CalibrationKey("device-7", 10, 1000, 500), restored.CalibrationKey);
             Assert.Equal(new CalibrationKey("device-7", 5, 1920, 1080, 1.0, 0.50), restored.CalibrationReferenceKey);
             Assert.Equal(3, restored.SchemaVersion);
-            Assert.Equal(6, restored.Measurements.Count);
+            Assert.Equal(8, restored.Measurements.Count);
             Assert.Equal(figures.Select(item => item.GetType()), restored.Measurements.Select(item => item.GetType()));
             var restoredLine = Assert.IsType<LineMeasurement>(restored.Measurements[0]);
             Assert.Equal(0.1, restoredLine.StartX);
@@ -105,6 +107,14 @@ public sealed class ImageSidecarStoreTests
             Assert.Equal(new MeasurementPoint(0.1, 0.1), Assert.IsType<FreeContourMeasurement>(restored.Measurements[3]).Vertices[0]);
             Assert.Equal(0.2, Assert.IsType<RectangleMeasurement>(restored.Measurements[4]).HalfWidthFraction);
             Assert.Equal(new MeasurementPoint(0.1, 0.2), Assert.IsType<PolylineMeasurement>(restored.Measurements[5]).Vertices[0]);
+            var restoredPointer = Assert.IsType<PointerAnnotation>(restored.Measurements[6]);
+            Assert.Equal(0.3, restoredPointer.TipX);
+            Assert.Equal(0.25, restoredPointer.TailY);
+            Assert.Equal("дефект", restoredPointer.Text);
+            var restoredText = Assert.IsType<TextAnnotation>(restored.Measurements[7]);
+            Assert.Equal(0.12, restoredText.X);
+            Assert.Equal(0.18, restoredText.Y);
+            Assert.Equal("комментарий", restoredText.Text);
             using var json = System.Text.Json.JsonDocument.Parse(
                 File.ReadAllText(ImageSidecarStore.GetSidecarPath(imagePath)));
             Assert.Equal(3, json.RootElement.GetProperty("schemaVersion").GetInt32());
@@ -116,6 +126,8 @@ public sealed class ImageSidecarStoreTests
             Assert.Equal(100, serializedLine.GetProperty("startX").GetDouble());
             Assert.Equal(100, serializedLine.GetProperty("startY").GetDouble());
             Assert.Equal("line", serializedLine.GetProperty("kind").GetString());
+            Assert.Equal("pointer", json.RootElement.GetProperty("measurements")[6].GetProperty("kind").GetString());
+            Assert.Equal("text", json.RootElement.GetProperty("measurements")[7].GetProperty("kind").GetString());
             var serializedScaleBar = json.RootElement.GetProperty("scaleBar");
             Assert.Equal(720, serializedScaleBar.GetProperty("pixelX").GetDouble());
             Assert.Equal(415, serializedScaleBar.GetProperty("pixelY").GetDouble());

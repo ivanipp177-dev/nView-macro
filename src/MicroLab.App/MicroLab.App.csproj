@@ -29,6 +29,11 @@
     <ProjectReference Include="..\MicroLab.Camera.ToupTek\MicroLab.Camera.ToupTek.csproj" />
     <ProjectReference Include="..\MicroLab.Camera.Simulated\MicroLab.Camera.Simulated.csproj" />
   </ItemGroup>
+  <!-- Методики (Markdown) лежат в корне репозитория; каталог ищет папку methods рядом с exe. -->
+  <ItemGroup>
+    <Content Include="..\..\methods\**\*.md" Link="methods\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <!-- Native calibration DLL from the sibling ShineCalibratorRust repo:
        copied next to the exe when it has been built there. The runtime
        loader also probes the sibling repo, so this is a convenience. -->

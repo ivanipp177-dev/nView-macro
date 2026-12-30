@@ -15,6 +15,8 @@ using DomainEllipseMeasurement = MicroLab.Measurement.EllipseMeasurement;
 using DomainFreeContourMeasurement = MicroLab.Measurement.FreeContourMeasurement;
 using DomainRectangleMeasurement = MicroLab.Measurement.RectangleMeasurement;
 using DomainPolylineMeasurement = MicroLab.Measurement.PolylineMeasurement;
+using DomainPointerAnnotation = MicroLab.Measurement.PointerAnnotation;
+using DomainTextAnnotation = MicroLab.Measurement.TextAnnotation;
 
 namespace MicroLab.App;
 
@@ -38,6 +40,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
         FreeContourMeasurements.CollectionChanged += (_, e) => OnLegacyCollectionChanged(FreeContourMeasurements, e);
         RectangleMeasurements.CollectionChanged += (_, e) => OnLegacyCollectionChanged(RectangleMeasurements, e);
         PolylineMeasurements.CollectionChanged += (_, e) => OnLegacyCollectionChanged(PolylineMeasurements, e);
+        PointerAnnotations.CollectionChanged += (_, e) => OnLegacyCollectionChanged(PointerAnnotations, e);
+        TextAnnotations.CollectionChanged += (_, e) => OnLegacyCollectionChanged(TextAnnotations, e);
     }
 
     public string Header { get; }
@@ -54,6 +58,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
     public ObservableCollection<DomainFreeContourMeasurement> FreeContourMeasurements { get; } = [];
     public ObservableCollection<DomainRectangleMeasurement> RectangleMeasurements { get; } = [];
     public ObservableCollection<DomainPolylineMeasurement> PolylineMeasurements { get; } = [];
+    public ObservableCollection<DomainPointerAnnotation> PointerAnnotations { get; } = [];
+    public ObservableCollection<DomainTextAnnotation> TextAnnotations { get; } = [];
 
     /// <summary>Единый идентификатор выбранной измерительной фигуры.</summary>
     public Guid? SelectedMeasurementId
@@ -70,6 +76,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedFreeContourId));
             OnPropertyChanged(nameof(SelectedRectangleId));
             OnPropertyChanged(nameof(SelectedPolylineId));
+            OnPropertyChanged(nameof(SelectedPointerId));
+            OnPropertyChanged(nameof(SelectedTextId));
         }
     }
 
@@ -100,6 +108,18 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
         set => SetSelectedId<DomainPolylineMeasurement>(value);
     }
 
+    public Guid? SelectedPointerId
+    {
+        get => GetSelectedId<DomainPointerAnnotation>();
+        set => SetSelectedId<DomainPointerAnnotation>(value);
+    }
+
+    public Guid? SelectedTextId
+    {
+        get => GetSelectedId<DomainTextAnnotation>();
+        set => SetSelectedId<DomainTextAnnotation>(value);
+    }
+
     public bool ScaleBarVisible
     {
         get => _scaleBarVisible;
@@ -123,7 +143,7 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Положение начала масштабной линейки в нормализованных координатах области просмотра.</summary>
+    /// <summary>Положение начала масштабной линейки в долях размеров изображения (0..1), не области просмотра.</summary>
     public Point? ScaleBarPosition
     {
         get => _scaleBarPosition;
@@ -244,6 +264,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
                     FreeContourMeasurements.Clear();
                     RectangleMeasurements.Clear();
                     PolylineMeasurements.Clear();
+                    PointerAnnotations.Clear();
+                    TextAnnotations.Clear();
                     break;
             }
         }
@@ -299,6 +321,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
             case DomainFreeContourMeasurement item: ReplaceById(FreeContourMeasurements, item); break;
             case DomainRectangleMeasurement item: ReplaceById(RectangleMeasurements, item); break;
             case DomainPolylineMeasurement item: ReplaceById(PolylineMeasurements, item); break;
+            case DomainPointerAnnotation item: ReplaceById(PointerAnnotations, item); break;
+            case DomainTextAnnotation item: ReplaceById(TextAnnotations, item); break;
         }
     }
 
@@ -320,6 +344,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
             case DomainFreeContourMeasurement item: FreeContourMeasurements.Add(item); break;
             case DomainRectangleMeasurement item: RectangleMeasurements.Add(item); break;
             case DomainPolylineMeasurement item: PolylineMeasurements.Add(item); break;
+            case DomainPointerAnnotation item: PointerAnnotations.Add(item); break;
+            case DomainTextAnnotation item: TextAnnotations.Add(item); break;
         }
     }
 
@@ -333,6 +359,8 @@ public abstract class WorkspaceTab : INotifyPropertyChanged
             case DomainFreeContourMeasurement item: RemoveById(FreeContourMeasurements, item); break;
             case DomainRectangleMeasurement item: RemoveById(RectangleMeasurements, item); break;
             case DomainPolylineMeasurement item: RemoveById(PolylineMeasurements, item); break;
+            case DomainPointerAnnotation item: RemoveById(PointerAnnotations, item); break;
+            case DomainTextAnnotation item: RemoveById(TextAnnotations, item); break;
         }
     }
 

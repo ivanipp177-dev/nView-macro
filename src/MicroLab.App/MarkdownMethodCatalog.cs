@@ -8,19 +8,49 @@ namespace MicroLab.App;
 /// <summary>Loads editable method definitions from the application's methods folder.</summary>
 internal static class MarkdownMethodCatalog
 {
-    public static IReadOnlyList<IMicroscopeMethod> Load(string folder)
+    /// <summary>
+    /// Ищет папку методик: сначала рядом с exe, затем вверх по дереву каталогов
+    /// (запуск из сборки репозитория, где methods/ лежит в корне репозитория).
+    /// </summary>
+    public static string? ResolveMethodsFolder(string baseDirectory)
+    {
+        var dir = new DirectoryInfo(baseDirectory);
+        for (int level = 0; level < 7 && dir is not null; level++)
+        {
+            string candidate = Path.Combine(dir.FullName, "methods");
+            if (Directory.Exists(candidate)) return candidate;
+            // Запасной вариант: файлы методик лежат прямо в папке с exe.
+            if (level == 0 && dir.Exists && Directory.EnumerateFiles(dir.FullName, "*.md").Any()) return dir.FullName;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    public static IReadOnlyList<IMicroscopeMethod> LoadFromBaseDirectory(string baseDirectory,
+        Action<string>? onSkipped = null) =>
+        ResolveMethodsFolder(baseDirectory) is { } folder ? Load(folder, onSkipped) : [];
+
+    public static IReadOnlyList<IMicroscopeMethod> Load(string folder, Action<string>? onSkipped = null)
     {
         if (!Directory.Exists(folder)) return [];
         var methods = new List<IMicroscopeMethod>();
         foreach (string path in Directory.EnumerateFiles(folder, "*.md").OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
-            try { methods.Add(Parse(File.ReadAllText(path))); }
+            try { methods.Add(Parse(Normalize(File.ReadAllText(path)))); }
             catch (Exception ex) when (ex is InvalidDataException or FormatException or System.Xml.XmlException)
             {
                 // Invalid method files are skipped; valid methods remain available.
+                onSkipped?.Invoke($"Методика пропущена ({Path.GetFileName(path)}): {ex.Message}");
             }
         }
         return methods;
+    }
+
+    /// <summary>Срезает BOM/пустые строки в начале файла и случайный обратный слэш перед разделителем фронта.</summary>
+    private static string Normalize(string text)
+    {
+        string normalized = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        return normalized.StartsWith("\\---", StringComparison.Ordinal) ? normalized[1..] : normalized;
     }
 
     private static IMicroscopeMethod Parse(string markdown)

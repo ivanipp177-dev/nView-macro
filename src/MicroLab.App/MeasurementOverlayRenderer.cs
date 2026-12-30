@@ -11,6 +11,8 @@ using DomainEllipseMeasurement = MicroLab.Measurement.EllipseMeasurement;
 using DomainFreeContourMeasurement = MicroLab.Measurement.FreeContourMeasurement;
 using DomainRectangleMeasurement = MicroLab.Measurement.RectangleMeasurement;
 using DomainPolylineMeasurement = MicroLab.Measurement.PolylineMeasurement;
+using DomainPointerAnnotation = MicroLab.Measurement.PointerAnnotation;
+using DomainTextAnnotation = MicroLab.Measurement.TextAnnotation;
 namespace MicroLab.App;
 
 internal static class MeasurementOverlayRenderer
@@ -114,6 +116,37 @@ internal static class MeasurementOverlayRenderer
                 }
             }
 
+            foreach (var pointer in tab.Measurements.OfType<DomainPointerAnnotation>())
+            {
+                Point tip = new(pointer.TipX * width, pointer.TipY * height);
+                Point tail = new(pointer.TailX * width, pointer.TailY * height);
+                var pen = new Pen(new SolidColorBrush(lineColor), 2.2 * sizeScale);
+                context.DrawLine(pen, tail, tip);
+                Vector direction = tip - tail;
+                if (direction.Length > 0.5)
+                {
+                    direction.Normalize();
+                    double headLength = 12 * sizeScale;
+                    Point barb1 = tip - RotateDirection(direction, 0.42) * headLength;
+                    Point barb2 = tip - RotateDirection(direction, -0.42) * headLength;
+                    context.DrawLine(pen, barb1, tip);
+                    context.DrawLine(pen, barb2, tip);
+                }
+                context.DrawEllipse(new SolidColorBrush(lineColor),
+                    new Pen(new SolidColorBrush(Color.FromArgb(220, 20, 24, 28)), 1.2 * sizeScale),
+                    tip, 3.5 * sizeScale, 3.5 * sizeScale);
+                if (!string.IsNullOrWhiteSpace(pointer.Text))
+                    DrawLabel(context, pointer.Text,
+                        new Point(tail.X + 9 * sizeScale, tail.Y - 12 * sizeScale), width, height, labelFontSize, sizeScale);
+            }
+
+            foreach (var textAnnotation in tab.Measurements.OfType<DomainTextAnnotation>())
+            {
+                if (string.IsNullOrWhiteSpace(textAnnotation.Text)) continue;
+                DrawLabel(context, textAnnotation.Text,
+                    new Point(textAnnotation.X * width, textAnnotation.Y * height), width, height, labelFontSize, sizeScale);
+            }
+
             if (tab.ScaleBarVisible && double.IsFinite(micrometersPerPixel) && micrometersPerPixel > 0 &&
                 double.IsFinite(scaleBarLengthMicrometers) && scaleBarLengthMicrometers > 0)
                 DrawScaleBar(context, tab, width, height, micrometersPerPixel, scaleBarLengthMicrometers, significantDigits, labelFontSize, sizeScale);
@@ -123,6 +156,13 @@ internal static class MeasurementOverlayRenderer
         rendered.Render(visual);
         rendered.Freeze();
         return rendered;
+    }
+
+    private static Vector RotateDirection(Vector vector, double angleRadians)
+    {
+        double cos = Math.Cos(angleRadians);
+        double sin = Math.Sin(angleRadians);
+        return new Vector(vector.X * cos - vector.Y * sin, vector.X * sin + vector.Y * cos);
     }
 
     private static MatrixTransform RotationTransform(Point center, double angle) => new(new Matrix(
@@ -147,9 +187,9 @@ internal static class MeasurementOverlayRenderer
         Point start;
         if (tab.ScaleBarPosition is { } position)
         {
-            double imageX = tab.ViewportRect.Left + position.X * tab.ViewportRect.Width;
-            double imageY = tab.ViewportRect.Top + position.Y * tab.ViewportRect.Height;
-            start = new Point(imageX * width, imageY * height);
+            // Позиция — в долях размеров изображения: экспорт не зависит от
+            // текущего зума/панорамы и размера окна.
+            start = new Point(position.X * width, position.Y * height);
         }
         else
         {

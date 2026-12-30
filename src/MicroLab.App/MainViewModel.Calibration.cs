@@ -221,7 +221,8 @@ public sealed partial class MainViewModel
         _preferences.CalibrationDllSettings = settings.Clone();
         RustCalibrationSettings.SetCurrent(_preferences.CalibrationDllSettings);
         _preferences.Save();
-        Status = "Параметры автокалибровки DLL сохранены и применяются сразу.";
+        AppPreferences.SaveSystemCalibrationDllSettings(_preferences.CalibrationDllSettings);
+        Status = "Системные параметры автокалибровки DLL сохранены и применяются сразу для всех пользователей.";
     }
 
     public string GetOpticalCameraDetails(CameraInfo? camera)

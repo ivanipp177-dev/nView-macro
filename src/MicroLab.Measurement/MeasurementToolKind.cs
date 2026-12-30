@@ -10,4 +10,6 @@ public enum MeasurementToolKind
     FreeContour,
     Rectangle,
     Polyline,
+    Pointer,
+    Text,
 }

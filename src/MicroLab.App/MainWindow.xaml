@@ -265,8 +265,7 @@
                 <Separator/>
                 <MenuItem Header="Открыть журнал" Click="SessionEventLog_Click" IsEnabled="{Binding HasSessionHistory}"/>
             </MenuItem>
-            <MenuItem Header="Методики" ItemsSource="{Binding Methods}"
-                      Visibility="{Binding HasMethods, Converter={StaticResource BoolToVis}}"
+            <MenuItem Header="{Binding MethodsMenuHeader}" ItemsSource="{Binding Methods}"
                       ToolTip="Если сеанса нет, он будет создан автоматически">
                 <MenuItem.ItemContainerStyle>
                     <Style TargetType="{x:Type MenuItem}">
@@ -293,8 +292,11 @@
                 <MenuItem Header="Калибровка..." Click="Calibration_Click"
                           Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
                 <MenuItem Header="Автокалибровка..." Click="Autocalibration_Click"
+                          Visibility="{Binding IsSuper, Converter={StaticResource BoolToVis}}"
                           ToolTip="Параметры нативной DLL калибровки: анализ шкалы (scal_analyze) и валидация/пересчёт (scal_validate). Ноль — встроенное умолчание DLL."/>
                 <MenuItem Header="Измерения..." Click="MeasurementSettings_Click"/>
+                <MenuItem Header="Шаблон отчёта..." Click="EditReportTemplate_Click"
+                          ToolTip="Личный Markdown-шаблон отчёта текущего пользователя: поля {{Поле}} и блоки {{#if Поле}}; по умолчанию — стандартный шаблон"/>
             </MenuItem>
             <MenuItem Header="Диагностика" Click="DiagnosticsSettings_Click"
                       Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
@@ -513,11 +515,17 @@
                                               ToolTip="ЛКМ добавляет узлы; ПКМ завершает ломаную. Отображается её длина в мкм."/>
                                 <Button Content="Очистить" Margin="2" Padding="8,6"
                                         Command="{Binding ClearMeasurementsCommand}"
-                                        ToolTip="Удалить все измерения и отметки калибровки, сохранив масштабную линейку."/>
+                                        ToolTip="Удалить все измерения, аннотации и отметки калибровки, сохранив масштабную линейку."/>
                                 <ToggleButton Content="Шкала" Margin="2" Padding="8,6"
                                               IsChecked="{Binding SelectedWorkspaceTab.ScaleBarVisible, Mode=TwoWay}"
                                               IsEnabled="{Binding CanMeasureLine}"
                                               ToolTip="Показать или скрыть масштабную линейку (по умолчанию 10 мкм); перетащите её, чтобы переместить."/>
+                                <ToggleButton Content="Указатель" Margin="2" Padding="8,6"
+                                              IsChecked="{Binding IsPointerAnnotationMode, Mode=TwoWay}"
+                                              ToolTip="Нарисуйте указатель: нажмите на объекте и, удерживая ЛКМ, потяните хвост стрелки, затем отпустите. Двойной щелчок по указателю изменит подпись (можно оставить пустой). Калибровка не требуется."/>
+                                <ToggleButton Content="Текст" Margin="2" Padding="8,6"
+                                              IsChecked="{Binding IsTextAnnotationMode, Mode=TwoWay}"
+                                              ToolTip="Щёлкните по снимку и введите текст комментария. Двойной щелчок изменит текст, перетаскивание перемещает надпись. Калибровка не требуется."/>
                                 <Button Content="Опорная калибровка…" Margin="2" Padding="8,6"
                                         Click="SelectCalibrationReference_Click"
                                         IsEnabled="{Binding CanSelectCalibrationReference}"
@@ -563,17 +571,12 @@
                                                  VerticalScrollBarVisibility="Auto" IsEnabled="{Binding IsSnapshotSelected}"
                                                  ToolTip="Описание образца сохраняется в метаданных выбранного изображения"/>
                                     </Grid>
-                                    <DockPanel Margin="10,0,10,6">
-                                        <Button DockPanel.Dock="Right" Content="Экспорт CSV" Click="ExportMeasurementResults_Click"
-                                                IsEnabled="{Binding HasMeasurementResults}" Padding="9,4"
-                                                ToolTip="Сохранить текущую таблицу измерений в CSV"/>
-                                        <TextBlock Text="Результаты измерений" VerticalAlignment="Center"
+                                    <TextBlock Text="Результаты измерений" Margin="10,0,10,6"
                                                    FontSize="15" FontWeight="SemiBold" Foreground="#FF23466B"/>
-                                    </DockPanel>
                                 </StackPanel>
                                 <Button DockPanel.Dock="Bottom" Content="Сгенерировать отчёт" Click="GenerateMeasurementReport_Click"
                                         IsEnabled="{Binding CanGenerateMeasurementReport}" Margin="10,0,10,10" Padding="10,6"
-                                        ToolTip="Создать Markdown-отчёт для выбранного снимка, даже если измерений нет"/>
+                                        ToolTip="Создать Markdown-отчёт для выбранного снимка по личному шаблону (Настройки → Шаблон отчёта), даже если измерений нет"/>
                                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0,10,8">
                                     <TextBlock Text="Заключение" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                     <TextBox Text="{Binding Conclusion, UpdateSourceTrigger=LostFocus}"

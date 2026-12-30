@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace MicroLab.App;
@@ -9,6 +10,7 @@ public enum AccessRole
     Admin,
     User,
     Demo,
+    Super,
 }
 
 internal sealed class StoredAccount
@@ -26,6 +28,8 @@ internal sealed class StoredAccount
     public int PasswordIterations { get; set; }
     public List<string> AllowedMethodIds { get; set; } = [];
     public bool MustChangePassword { get; set; }
+    /// <summary>Хэш токена USB-ключа Super (SHA-256 hex); null — ключ не выпускался.</summary>
+    public string? SuperKeyHash { get; set; }
     public int FailedPasswordAttempts { get; set; }
     public DateTimeOffset? LockedUntilUtc { get; set; }
 }
@@ -44,7 +48,8 @@ public sealed record AuthenticatedIdentity(string Id, string Login, string FullN
     public string UserName => Login;
     public string LastName => FullName;
     public string DisplayName => FullName;
-    public bool IsAdmin => Role == AccessRole.Admin;
+    public bool IsAdmin => Role is AccessRole.Admin or AccessRole.Super;
+    public bool IsSuper => Role == AccessRole.Super;
 }
 
 /// <summary>Local account registry. Passwords are only stored as salted PBKDF2 hashes.</summary>
@@ -89,6 +94,9 @@ public sealed class AccessControlStore
     private const int DefaultPasswordIterations = 310_000;
     private static readonly Guid AdminId = Guid.Parse("3342948D-D5BA-44CB-B057-4C8FCF84E051");
     private static readonly Guid DemoId = Guid.Parse("3D34518D-266E-4972-B1B1-4377A14DE0B6");
+    private static readonly Guid SuperId = Guid.Parse("3C0E79FF-CF90-4D66-B52B-995D9DCB092F");
+    private const string SuperKeyFileName = "snl-super.key";
+    private const string SuperKeyHeader = "SNL-SUPER-KEY-1";
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -111,7 +119,7 @@ public sealed class AccessControlStore
     public IReadOnlyList<AccountSummary> GetAccounts()
     {
         lock (_sync)
-            return _accounts.Select(ToSummary).OrderBy(account => account.Role).ThenBy(account => account.UserName,
+            return _accounts.Where(account => account.Role != AccessRole.Super).Select(ToSummary).OrderBy(account => account.Role).ThenBy(account => account.UserName,
                 StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
@@ -205,6 +213,91 @@ public sealed class AccessControlStore
         }
     }
 
+    /// <summary>Вход скрытой учётной записи Super по паролю (Ctrl+Alt+S на окне входа).</summary>
+    public AuthenticatedIdentity? AuthenticateSuper(string? password)
+    {
+        AuthenticatedIdentity? identity = Authenticate(SuperId.ToString("N"), password);
+        return identity is { Role: AccessRole.Super } ? identity : null;
+    }
+
+    /// <summary>Ищет действующий USB-ключ Super на съёмных дисках (snl-super.key в корне диска).</summary>
+    public string? FindSuperKeyFile()
+    {
+        lock (_sync)
+        {
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                if (drive.DriveType != DriveType.Removable || !drive.IsReady) continue;
+                string candidate = Path.Combine(drive.Name, SuperKeyFileName);
+                if (File.Exists(candidate) && ValidateSuperKeyFile(candidate)) return candidate;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Вход Super по USB-ключу: сверяет токен из файла с хэшем в хранилище.</summary>
+    public AuthenticatedIdentity? AuthenticateSuperWithKey(string keyFilePath)
+    {
+        lock (_sync)
+        {
+            LastAuthenticationFailure = null;
+            StoredAccount? account = _accounts.FirstOrDefault(item => item.Role == AccessRole.Super);
+            if (account is null || !ValidateSuperKeyFile(keyFilePath))
+            {
+                LastAuthenticationFailure = "USB-ключ Super недействителен или не выпущен для этой установки.";
+                return null;
+            }
+            if (account.FailedPasswordAttempts != 0 || account.LockedUntilUtc is not null)
+            {
+                account.FailedPasswordAttempts = 0;
+                account.LockedUntilUtc = null;
+                SaveCore();
+            }
+            return new AuthenticatedIdentity(account.Id, account.Login, account.FullName, account.Role,
+                account.AllowedMethodIds.ToArray(), account.MustChangePassword);
+        }
+    }
+
+    /// <summary>Выпускает новый USB-ключ Super в указанный файл; предыдущий ключ перестаёт действовать.</summary>
+    public void IssueSuperKeyFile(string keyFilePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyFilePath);
+        lock (_sync)
+        {
+            StoredAccount? account = _accounts.FirstOrDefault(item => item.Role == AccessRole.Super)
+                ?? throw new InvalidOperationException("Учётная запись Super не найдена.");
+            string token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            string directory = Path.GetDirectoryName(Path.GetFullPath(keyFilePath))!;
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(keyFilePath, SuperKeyHeader + "\n" + token + "\n");
+            account.SuperKeyHash = HashSuperToken(token);
+            SaveCore();
+        }
+    }
+
+    private bool ValidateSuperKeyFile(string keyFilePath)
+    {
+        try
+        {
+            StoredAccount? account = _accounts.FirstOrDefault(item => item.Role == AccessRole.Super);
+            if (account?.SuperKeyHash is not { Length: > 0 } expected) return false;
+            if (!File.Exists(keyFilePath)) return false;
+            string[] lines = File.ReadAllLines(keyFilePath);
+            if (lines.Length < 2 || lines[0].Trim() != SuperKeyHeader) return false;
+            string token = lines[1].Trim();
+            if (token.Length == 0) return false;
+            string actual = HashSuperToken(token);
+            return actual.Length == expected.Length
+                && CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(actual), Encoding.UTF8.GetBytes(expected));
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static string HashSuperToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
     public AccountSummary SaveUser(string? id, string login, string fullName, string? password,
         IEnumerable<string> allowedMethodIds, bool removePassword = false)
     {
@@ -289,6 +382,7 @@ public sealed class AccessControlStore
                     {
                         AccessRole.Admin => "Admin",
                         AccessRole.Demo => "Demo",
+                        AccessRole.Super => "Super",
                         _ => account.UserName.Trim(),
                     };
                     changed = true;
@@ -297,7 +391,7 @@ public sealed class AccessControlStore
                 {
                     account.FullName = account.Role switch
                     {
-                        AccessRole.Admin or AccessRole.Demo => account.Login,
+                        AccessRole.Admin or AccessRole.Demo or AccessRole.Super => account.Login,
                         _ => !string.IsNullOrWhiteSpace(account.LastName)
                             ? account.LastName
                             : account.UserName.Trim(),
@@ -334,6 +428,14 @@ public sealed class AccessControlStore
                 if (HasPassword(demo)) changed = true;
                 ClearPassword(demo);
             }
+            if (_accounts.All(account => account.Role != AccessRole.Super))
+            {
+                var super = new StoredAccount { Id = SuperId.ToString("N"), UserName = "Super", Login = "Super", FullName = "Super", LastName = "Super", Role = AccessRole.Super };
+                SetPasswordHash(super, "Super");
+                super.MustChangePassword = true;
+                _accounts.Add(super);
+                changed = true;
+            }
             foreach (StoredAccount admin in _accounts.Where(account => account.Role == AccessRole.Admin))
             {
                 if (admin.Login != "Admin" || admin.FullName != "Admin") changed = true;
@@ -350,6 +452,25 @@ public sealed class AccessControlStore
                 else if (!admin.MustChangePassword && VerifyPassword(admin, "Admin"))
                 {
                     admin.MustChangePassword = true;
+                    changed = true;
+                }
+            }
+            foreach (StoredAccount super in _accounts.Where(account => account.Role == AccessRole.Super))
+            {
+                if (super.Login != "Super" || super.FullName != "Super") changed = true;
+                super.Login = "Super";
+                super.UserName = "Super";
+                super.FullName = "Super";
+                super.LastName = "Super";
+                if (!HasPassword(super))
+                {
+                    SetPasswordHash(super, "Super");
+                    super.MustChangePassword = true;
+                    changed = true;
+                }
+                else if (!super.MustChangePassword && VerifyPassword(super, "Super"))
+                {
+                    super.MustChangePassword = true;
                     changed = true;
                 }
             }

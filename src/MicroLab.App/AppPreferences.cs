@@ -92,6 +92,34 @@ internal sealed class AppPreferences
     private static string LegacyPreferencesPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SNL-macro", "settings.json");
 
+    /// <summary>Общий системный файл настроек (задаёт Super; действует для всех учёток).</summary>
+    private static string SystemSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SNL-macro", "system-settings.json");
+
+    /// <summary>Системные параметры DLL калибровки из общего файла; null, если файла нет или он невалиден.</summary>
+    public static CalibrationDllSettings? LoadSystemCalibrationDllSettings()
+    {
+        try
+        {
+            if (!File.Exists(SystemSettingsPath)) return null;
+            var settings = JsonSerializer.Deserialize<CalibrationDllSettings>(File.ReadAllText(SystemSettingsPath));
+            return settings is not null && settings.IsValid(out _) ? settings : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Сохраняет параметры DLL калибровки в общий системный файл (вызывает Super).</summary>
+    public static void SaveSystemCalibrationDllSettings(CalibrationDllSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        Directory.CreateDirectory(Path.GetDirectoryName(SystemSettingsPath)!);
+        File.WriteAllText(SystemSettingsPath, JsonSerializer.Serialize(settings));
+    }
+
     private static string ProfilePreferencesPath(string accountId)
     {
         string safeId = new string(accountId.Where(char.IsLetterOrDigit).ToArray());
@@ -119,6 +147,10 @@ internal sealed class AppPreferences
             preferences.CalibrationDllSettings ??= new CalibrationDllSettings();
             if (!preferences.CalibrationDllSettings.IsValid(out _))
                 preferences.CalibrationDllSettings = new CalibrationDllSettings();
+            // Параметры DLL калибровки — системные (их задаёт Super один раз):
+            // общий файл перекрывает профильное значение любой учётки.
+            if (LoadSystemCalibrationDllSettings() is { } systemDllSettings)
+                preferences.CalibrationDllSettings = systemDllSettings;
             // Immediately push DLL tuning into the calibration core;
             // the autocalibration dialog re-pushes on every Apply.
             RustCalibrationSettings.SetCurrent(preferences.CalibrationDllSettings);

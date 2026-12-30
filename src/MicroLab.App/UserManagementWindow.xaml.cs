@@ -121,6 +121,7 @@ public partial class UserManagementWindow : Window
     {
         AccessRole.Admin => "Admin",
         AccessRole.Demo => "Demo",
+        AccessRole.Super => "Super",
         _ => "User",
     };
 }

@@ -245,6 +245,7 @@ public partial class MainWindow : Window
 
     private void Autocalibration_Click(object sender, RoutedEventArgs e)
     {
+        if (!_vm.IsSuper) return;
         if (!_vm.LicenseAllows(LicenseFeatures.Autocalibration))
         {
             MessageBox.Show(this,
@@ -253,7 +254,8 @@ public partial class MainWindow : Window
                 "nView-macro — демо-режим", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var dialog = new AutocalibrationWindow(_vm.CreateAutocalibrationSettings()) { Owner = this };
+        var dialog = new AutocalibrationWindow(_vm.CreateAutocalibrationSettings(),
+            path => _accessControl.IssueSuperKeyFile(path)) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.ResultSettings is { } settings)
             RunFileAction(() => _vm.ApplyAutocalibrationSettings(settings));
     }
@@ -309,6 +311,9 @@ public partial class MainWindow : Window
     private void GenerateMeasurementReport_Click(object sender, RoutedEventArgs e) =>
         RunFileAction(() => _vm.GenerateMeasurementReport(_accessControl.GetReportHeader()));
 
+    private void EditReportTemplate_Click(object sender, RoutedEventArgs e) =>
+        new ReportTemplateWindow(_vm) { Owner = this }.ShowDialog();
+
     private void ExportReportDocx_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedWorkspaceTab is not MarkdownReportTab report) return;
@@ -346,32 +351,6 @@ public partial class MainWindow : Window
         document.ColumnWidth = dialog.PrintableAreaWidth;
         document.PagePadding = new Thickness(40);
         dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, report.Header);
-    }
-
-    private void ExportMeasurementResults_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.MeasurementResultRows.Count == 0)
-        {
-            MessageBox.Show(this, "На выбранной вкладке пока нет измерений.", "Экспорт результатов",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        string baseName = _vm.SelectedWorkspaceTab is SnapshotTab snapshot
-            ? Path.GetFileNameWithoutExtension(snapshot.Path)
-            : "measurements";
-        var dialog = new SaveFileDialog
-        {
-            InitialDirectory = ExistingDirectory(_vm.DefaultSaveDirectory),
-            Title = "Сохранить результаты измерений",
-            Filter = "CSV (*.csv)|*.csv",
-            DefaultExt = ".csv",
-            AddExtension = true,
-            FileName = baseName + "_measurements.csv",
-            OverwritePrompt = true,
-        };
-        if (dialog.ShowDialog(this) == true)
-            RunFileAction(() => _vm.SaveMeasurementResultsCsv(dialog.FileName));
     }
 
     private void SaveAs_Click(object sender, RoutedEventArgs e)

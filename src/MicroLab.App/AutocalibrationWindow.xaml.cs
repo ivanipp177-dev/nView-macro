@@ -1,6 +1,9 @@
+using System;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 using MicroLab.Calibration;
 
 namespace MicroLab.App;
@@ -15,12 +18,15 @@ namespace MicroLab.App;
 public partial class AutocalibrationWindow : Window
 {
     private readonly CalibrationDllSettings _working;
+    private readonly Action<string>? _issueSuperKey;
     private readonly List<FieldRow> _fields = [];
     private StackPanel _sectionPanel = new();
 
-    public AutocalibrationWindow(CalibrationDllSettings initial)
+    public AutocalibrationWindow(CalibrationDllSettings initial, Action<string>? issueSuperKey = null)
     {
         InitializeComponent();
+        _issueSuperKey = issueSuperKey;
+        SuperKeyButton.Visibility = issueSuperKey is null ? Visibility.Collapsed : Visibility.Visible;
         _working = initial.Clone();
         BuildFields();
         StatusText.Text = BuildStatusText();
@@ -69,6 +75,34 @@ public partial class AutocalibrationWindow : Window
     {
         foreach (FieldRow field in _fields)
             field.Reset();
+    }
+
+    private void IssueSuperKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (_issueSuperKey is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Файл USB-ключа Super",
+            FileName = "snl-super.key",
+            Filter = "Файл ключа Super (snl-super.key)|snl-super.key",
+            DefaultExt = ".key",
+            InitialDirectory = DriveInfo.GetDrives()
+                .FirstOrDefault(drive => drive.DriveType == DriveType.Removable && drive.IsReady)?.Name,
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            _issueSuperKey(dialog.FileName);
+            MessageBox.Show(this,
+                "USB-ключ Super записан.\n\nХраните носитель в безопасном месте: этот файл открывает скрытый вход Super без пароля. Выпуск нового ключа отключает предыдущий.",
+                "Автокалибровка", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось записать ключ Super: " + ex.Message,
+                "Автокалибровка", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     // ── Построение полей ───────────────────────────────────────────

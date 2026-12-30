@@ -25,7 +25,8 @@ internal static class MarkdownReportDocumentBuilder
             Foreground = new SolidColorBrush(Color.FromRgb(35, 45, 55)),
             PagePadding = new Thickness(28),
         };
-        string[] lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        string[] lines = MarkdownText.StripHtmlComments(markdown)
+            .Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (int i = 0; i < lines.Length;)
         {
             string line = lines[i];

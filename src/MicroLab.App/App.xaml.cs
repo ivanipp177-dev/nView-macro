@@ -106,8 +106,21 @@ public partial class App : Application
         services.AddSingleton(_accessControl!);
         services.AddSingleton(identity);
         services.AddSingleton<IHardwareActionAdapter, ManualHardwareActionAdapter>();
-        services.AddSingleton<IMethodCatalog>(_ => new MethodCatalog(
-            MarkdownMethodCatalog.Load(Path.Combine(AppContext.BaseDirectory, "methods"))));
+        services.AddSingleton<IMethodCatalog>(sp =>
+        {
+            var methodsLogger = sp.GetService<ILoggerFactory>()?.CreateLogger("Методики");
+            string? methodsFolder = MarkdownMethodCatalog.ResolveMethodsFolder(AppContext.BaseDirectory);
+            IReadOnlyList<IMicroscopeMethod> methods = methodsFolder is null
+                ? []
+                : MarkdownMethodCatalog.Load(methodsFolder, message => methodsLogger?.LogWarning(message));
+            if (methodsFolder is null)
+                methodsLogger?.LogWarning(
+                    "Папка методик не найдена: искалась methods рядом с exe и вверх по дереву от {BaseDirectory}",
+                    AppContext.BaseDirectory);
+            else
+                methodsLogger?.LogInformation("Загружено методик: {Count} (папка {Folder})", methods.Count, methodsFolder);
+            return new MethodCatalog(methods);
+        });
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
         _services = services.BuildServiceProvider();

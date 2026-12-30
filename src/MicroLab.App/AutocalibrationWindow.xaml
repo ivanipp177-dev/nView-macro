@@ -14,7 +14,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,0,0,8" FontWeight="SemiBold" />
             <TextBlock TextWrapping="Wrap" Foreground="#FF444444"
-                       Text="Все поля соответствуют параметрам нативной DLL (shine_calibrator_rust): анализ изображения шкалы и валидация/пересчёт. Значение 0 означает встроенное умолчание DLL — прежнее поведение nView. Настройки хранятся отдельно для текущего пользователя и применяются сразу после сохранения, без перезапуска." />
+                       Text="Все поля соответствуют параметрам нативной DLL (shine_calibrator_rust): анализ изображения шкалы и валидация/пересчёт. Значение 0 означает встроенное умолчание DLL — прежнее поведение nView. Настройки системные: их задаёт пользователь Super, и они действуют для всех сразу после сохранения, без перезапуска." />
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -25,6 +25,9 @@
             <Button x:Name="ResetButton" Content="Сбросить к умолчаниям" Click="Reset_Click"
                     HorizontalAlignment="Left" Padding="12,6"
                     ToolTip="Все поля вернутся к значениям по умолчанию (0). Сохранение — кнопкой «Сохранить»." />
+            <Button x:Name="SuperKeyButton" Content="USB-ключ Super..." Click="IssueSuperKey_Click"
+                    HorizontalAlignment="Left" Margin="185,0,0,0" Padding="12,6" Visibility="Collapsed"
+                    ToolTip="Записать на выбранный носитель файл-ключ скрытого входа Super (snl-super.key). Выпуск нового ключа отключает предыдущий." />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Сохранить" IsDefault="True" Click="Save_Click" MinWidth="110" Margin="0,0,8,0" Padding="12,6" />
                 <Button Content="Отмена" IsCancel="True" MinWidth="90" Padding="12,6" />
