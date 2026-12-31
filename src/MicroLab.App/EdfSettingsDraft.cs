@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MicroLab.Core;
 using MicroLab.Imaging;
+using MicroLab.Recording;
 
 namespace MicroLab.App;
 
@@ -32,7 +33,9 @@ public sealed partial class EdfSettingsDraft : ObservableObject
         int countdownCount,
         int countdownIntervalMs,
         bool showDebugInfo,
-        bool deleteStackFramesOnNewSession)
+        bool deleteStackFramesOnNewSession,
+        bool generateVideo,
+        double videoFps)
     {
         UserName = userName;
         var distinct = resolutions
@@ -53,6 +56,8 @@ public sealed partial class EdfSettingsDraft : ObservableObject
         _countdownStepSeconds = Math.Clamp(Math.Round(countdownIntervalMs / 100.0, MidpointRounding.AwayFromZero) / 10.0, 0.2, 1.0);
         _showDebugInfo = showDebugInfo;
         _deleteStackFramesOnNewSession = deleteStackFramesOnNewSession;
+        _generateVideo = generateVideo;
+        _videoFps = FrameSequenceVideoWriter.ClampFps(videoFps);
     }
 
     public string UserName { get; }
@@ -74,6 +79,8 @@ public sealed partial class EdfSettingsDraft : ObservableObject
     [ObservableProperty] private double _countdownStepSeconds;
     [ObservableProperty] private bool _showDebugInfo;
     [ObservableProperty] private bool _deleteStackFramesOnNewSession;
+    [ObservableProperty] private bool _generateVideo;
+    [ObservableProperty] private double _videoFps;
 
     public string ActiveLimitText => SelectedResolution is { } choice
         ? choice.IsHigh
@@ -96,6 +103,7 @@ public sealed partial class EdfSettingsDraft : ObservableObject
         CountdownCount = Math.Clamp(CountdownCount, 3, 10);
         double steps = Math.Round(CountdownStepSeconds * 10, MidpointRounding.AwayFromZero) / 10.0;
         CountdownStepSeconds = Math.Clamp(steps, 0.2, 1.0);
+        VideoFps = FrameSequenceVideoWriter.ClampFps(VideoFps);
     }
 
     private EdfResolutionChoice? Find(Resolution? resolution)

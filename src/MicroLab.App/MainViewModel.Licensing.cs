@@ -46,6 +46,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(LicenseStatusText));
         OnPropertyChanged(nameof(EdfCaptureButtonToolTip));
         ToggleEdfCaptureCommand?.NotifyCanExecuteChanged();
+        MakeEdfVideoCommand?.NotifyCanExecuteChanged();
     }
 
     private static string LicenseRejectionText(LicenseRejection reason) => reason switch

@@ -10,6 +10,15 @@ public static class Ffmpeg
     public static string? Path => Cached.Value;
     public static bool IsAvailable => Path is not null;
 
+    /// <summary>Имя pix_fmt ffmpeg для входных rawvideo-потоков (как в VideoRecorder).</summary>
+    internal static string PixFmt(Core.PixelFormat format) => format switch
+    {
+        Core.PixelFormat.Bgr32 => "bgr0",
+        Core.PixelFormat.Bgr24 => "bgr24",
+        Core.PixelFormat.Gray8 => "gray",
+        _ => throw new NotSupportedException(format.ToString()),
+    };
+
     private static string? Find()
     {
         string exe = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";

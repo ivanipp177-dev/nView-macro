@@ -1076,6 +1076,11 @@ public sealed partial class MainViewModel
                 Status = stopSummary + " Сохранение не удалось; исходный буфер оставлен в памяти.";
             }
             RefreshEdfCaptureState();
+            if (savedPath is not null && _preferences.EdfGenerateVideo
+                && HasLicensedFeature(LicenseFeatures.Edf) && MakeEdfVideoCommand.CanExecute(null))
+            {
+                MakeEdfVideoCommand.Execute(null);
+            }
         }
 
         try
@@ -1314,6 +1319,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanOpenEdfSettings));
         ToggleEdfCaptureCommand.NotifyCanExecuteChanged();
         PreprocessEdfCommand.NotifyCanExecuteChanged();
+        MakeEdfVideoCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(EdfVideoButtonText));
         ToggleRecordCommand.NotifyCanExecuteChanged();
         SnapshotCommand.NotifyCanExecuteChanged();
         CaptureHdrCommand.NotifyCanExecuteChanged();

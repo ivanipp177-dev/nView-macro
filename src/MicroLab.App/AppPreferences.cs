@@ -76,6 +76,8 @@ internal sealed class AppPreferences
     public int EdfCountdownIntervalMs { get; set; } = 1000;
     public bool EdfShowDebugInfo { get; set; }
     public bool EdfDeleteStackFramesOnNewSession { get; set; }
+    public bool EdfGenerateVideo { get; set; } = true;
+    public double EdfVideoFps { get; set; } = FrameSequenceVideoWriter.DefaultFps;
     public Resolution? VideoResolution { get; set; }
     public Resolution? PhotoResolution { get; set; }
     private static string DefaultWorkingDirectory =>
@@ -235,6 +237,7 @@ internal sealed class AppPreferences
             int countdownInterval = Math.Clamp(preferences.EdfCountdownIntervalMs, 200, 1000);
             preferences.EdfCountdownIntervalMs = (int)Math.Round(
                 countdownInterval / 100.0, MidpointRounding.AwayFromZero) * 100;
+            preferences.EdfVideoFps = FrameSequenceVideoWriter.ClampFps(preferences.EdfVideoFps);
             if (preferences.EdfResolution is { } edfResolution && (edfResolution.Width <= 0 || edfResolution.Height <= 0))
                 preferences.EdfResolution = null;
             if (importedLegacy)

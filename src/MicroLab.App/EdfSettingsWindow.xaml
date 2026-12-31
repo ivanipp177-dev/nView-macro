@@ -105,6 +105,27 @@
             <CheckBox Content="Удалять кадры стека при открытии новой сессии"
                       IsChecked="{Binding DeleteStackFramesOnNewSession}"
                       ToolTip="При создании новой папки сеанса удаляет временные RAW-файлы EDF из других сеансов этого пользователя. Готовый снимок EDF_Result не удаляется. Продолжение сегодняшнего сеанса файлы не трогает."/>
+            <GroupBox Header="Генерация видеоролика" Padding="12" Margin="0,12,0,0">
+                <StackPanel>
+                    <CheckBox Content="Генерировать видеоролик после захвата EDF-стека"
+                              IsChecked="{Binding GenerateVideo}"
+                              ToolTip="После автосохранения стека программа собирает ролик из его кадров (H.264, не выше 1920×1080) и сохраняет его в корне текущей сессии рядом с фото (имя вида EDF_дата_время_video.mp4). Тот же ролик можно сделать вручную кнопкой «Сделать видео стека» на вкладке EDF и флажком в методике EDF."/>
+                    <Grid Margin="0,10,0,0" IsEnabled="{Binding GenerateVideo}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="54"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Интервал между кадрами, к/с" VerticalAlignment="Center"/>
+                        <Slider Grid.Column="2" Minimum="4" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding VideoFps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Кадров в секунду в ролике, от 4 до 20. Длительность ролика ≈ число кадров / к/с."/>
+                        <TextBlock Grid.Column="3" Text="{Binding VideoFps, StringFormat={}{0:0} к/с}" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="Меньше кадров в секунду — длиннее ролик." Margin="0,6,0,0" Foreground="#FF59636E" TextWrapping="Wrap"/>
+                </StackPanel>
+            </GroupBox>
         </StackPanel>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

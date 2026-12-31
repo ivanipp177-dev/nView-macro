@@ -1,6 +1,12 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.IO;
 using MicroLab.Core;
+using MicroLab.Core.Licensing;
 using MicroLab.Imaging;
+using MicroLab.Recording;
 using MicroLab.Session;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Windows;
 
@@ -34,6 +40,111 @@ public sealed partial class MainViewModel
         RecordSessionEvent("edf", Status);
     }
 
+    [ObservableProperty] private bool _isEdfVideoMaking;
+    [ObservableProperty] private int _edfVideoProgressPercent;
+
+    public string EdfVideoButtonText => IsEdfVideoMaking
+        ? $"Собирается видео… {EdfVideoProgressPercent}%"
+        : "Сделать видео стека";
+
+    partial void OnIsEdfVideoMakingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(EdfVideoButtonText));
+        MakeEdfVideoCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnEdfVideoProgressPercentChanged(int value) =>
+        OnPropertyChanged(nameof(EdfVideoButtonText));
+
+    private bool CanMakeEdfVideoNow() =>
+        !IsEdfCapturing && !IsEdfSaving && !IsEdfPreprocessing && !IsEdfVideoMaking
+        && HasLicensedFeature(LicenseFeatures.Edf)
+        && ResolveEdfStackFolderForVideo() is not null;
+
+    /// <summary>
+    /// «Сделать видео стека»: ролик из кадров последнего сохранённого EDF-стека в порядке захвата.
+    /// Ролик сохраняется в корне текущей сессии рядом с фото (EDF_…_video.mp4) и очисткой *.raw не удаляется.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanMakeEdfVideoNow))]
+    private async Task MakeEdfVideoAsync()
+    {
+        string? folder = ResolveEdfStackFolderForVideo();
+        if (folder is null)
+        {
+            Warning = "Не найден сохранённый EDF-стек с кадрами. Сначала захватите стек EDF.";
+            return;
+        }
+
+        EdfCaptureStackManifest manifest;
+        try
+        {
+            string manifestPath = Path.Combine(folder, "stack.json");
+            var options = new JsonSerializerOptions
+                { Converters = { new JsonStringEnumConverter() } };
+            manifest = JsonSerializer.Deserialize<EdfCaptureStackManifest>(
+                File.ReadAllText(manifestPath), options)
+                ?? throw new InvalidDataException("Пустой манифест стека.");
+        }
+        catch (Exception ex)
+        {
+            Warning = "Не удалось прочитать манифест EDF-стека (stack.json): " + ex.Message;
+            return;
+        }
+
+        var files = manifest.Frames.Select(f => Path.Combine(folder, f.FileName)).ToList();
+        if (files.Count == 0 || files.Any(f => !File.Exists(f)))
+        {
+            Warning = "В папке EDF-стека не хватает кадров (*.raw). Видео собрать нельзя.";
+            return;
+        }
+
+        string stackName = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string output = Path.Combine(ActiveCaptureDirectory(), stackName + "_video.mp4");
+        double fps = FrameSequenceVideoWriter.ClampFps(_preferences.EdfVideoFps);
+        int total = files.Count;
+        var progress = new Progress<int>(done =>
+            EdfVideoProgressPercent = total > 0 ? done * 100 / total : 0);
+        IsEdfVideoMaking = true;
+        EdfVideoProgressPercent = 0;
+        Status = $"Собираю видео EDF-стека: {total} кадров, {fps:0.0} к/с, не выше 1920×1080…";
+        try
+        {
+            await Task.Run(() => FrameSequenceVideoWriter.Write(
+                output, manifest.Width, manifest.Height, manifest.Format, manifest.Stride,
+                files, fps, VideoCodec.H264, progress: progress));
+            Status = $"Видео EDF-стека сохранено: {output}";
+            RecordSessionEvent("edf", Status);
+        }
+        catch (Exception ex)
+        {
+            Warning = "Не удалось собрать видео EDF-стека: " + ex.Message;
+        }
+        finally
+        {
+            IsEdfVideoMaking = false;
+            RefreshEdfCaptureState();
+        }
+    }
+
+    /// <summary>Папка видео-доступного стека: последний захваченный в этой сессии либо новейший на диске.</summary>
+    private string? ResolveEdfStackFolderForVideo()
+    {
+        if (LastEdfStackPath is { } last && EdfStackFolderReadyForVideo(last)) return last;
+        string stacksFolder = Path.Combine(ActiveCaptureDirectory(), "EDF_Stacks");
+        if (!Directory.Exists(stacksFolder)) return null;
+        foreach (string dir in Directory.EnumerateDirectories(stacksFolder, "EDF_*")
+            .OrderByDescending(d => Directory.GetLastWriteTimeUtc(d)))
+        {
+            if (EdfStackFolderReadyForVideo(dir)) return dir;
+        }
+        return null;
+    }
+
+    private static bool EdfStackFolderReadyForVideo(string folder) =>
+        Directory.Exists(folder)
+        && File.Exists(Path.Combine(folder, "stack.json"))
+        && Directory.EnumerateFiles(folder, "frame_*.raw").Take(2).Count() == 2;
+
     public EdfSettingsDraft CreateEdfSettingsDraft()
     {
         if (!IsOpen || _session.Camera is not { } open)
@@ -53,7 +164,9 @@ public sealed partial class MainViewModel
             _preferences.EdfCountdownCount,
             _preferences.EdfCountdownIntervalMs,
             _preferences.EdfShowDebugInfo,
-            _preferences.EdfDeleteStackFramesOnNewSession);
+            _preferences.EdfDeleteStackFramesOnNewSession,
+            _preferences.EdfGenerateVideo,
+            _preferences.EdfVideoFps);
     }
 
     public void ApplyEdfSettings(EdfSettingsDraft draft)
@@ -70,6 +183,8 @@ public sealed partial class MainViewModel
             MidpointRounding.AwayFromZero);
         _preferences.EdfShowDebugInfo = draft.ShowDebugInfo;
         _preferences.EdfDeleteStackFramesOnNewSession = draft.DeleteStackFramesOnNewSession;
+        _preferences.EdfGenerateVideo = draft.GenerateVideo;
+        _preferences.EdfVideoFps = draft.VideoFps;
         _preferences.Save();
         bool switched = TryApplyEdfResolution(out Resolution? applied);
         Status = switched && applied is { } resolution

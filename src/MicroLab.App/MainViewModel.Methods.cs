@@ -260,6 +260,7 @@ public sealed partial class MainViewModel
     {
         "edf.exclude-coincident-frames" => ExcludeCoincidentEdfFrames,
         "edf.show-displacement-curve" => IsEdfDisplacementCurveVisible,
+        "edf.generate-video" => _preferences.EdfGenerateVideo,
         _ => false,
     };
 
@@ -269,6 +270,15 @@ public sealed partial class MainViewModel
         {
             case "edf.exclude-coincident-frames": ExcludeCoincidentEdfFrames = value; break;
             case "edf.show-displacement-curve": IsEdfDisplacementCurveVisible = value; break;
+            case "edf.generate-video":
+                _preferences.EdfGenerateVideo = value;
+                _preferences.Save();
+                if (value && MakeEdfVideoCommand.CanExecute(null))
+                {
+                    MakeEdfVideoCommand.Execute(null);
+                    RecordSessionEvent("method-action", "Запущена генерация видеоролика EDF из методики.", SelectedMethod?.Id);
+                }
+                break;
             default: Warning = $"Неизвестный параметр методики: {id}"; break;
         }
     }

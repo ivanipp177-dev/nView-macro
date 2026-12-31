@@ -725,6 +725,9 @@
                                           Margin="0,8,0,0"
                                           ToolTip="Если включено до запуска стекинга, к следующему результату добавятся точки центров кадров после выравнивания относительно центра опорного исходного кадра, соединённые в порядке кадров. Не выровненные кадры в линию не входят."/>
                                 <Separator Margin="0,14,0,10"/>
+                                <Button Command="{Binding MakeEdfVideoCommand}" Content="{Binding EdfVideoButtonText}"
+                                        ToolTip="Собирает видео из кадров последнего сохранённого EDF-стека в порядке захвата, не выше 1920×1080 (H.264). Ролик сохраняется в корне текущей сессии рядом с фото (EDF_…_video.mp4). Частота кадров и автогенерация после захвата настраиваются внизу окна «Настройки EDF»."
+                                        HorizontalAlignment="Left" MinWidth="180" Padding="10,6" Margin="0,0,0,10"/>
                                 <TextBlock Text="Очистка RAW-файлов EDF" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                 <RadioButton Content="В этой сессии" GroupName="EdfRawDeleteScope"
                                              IsChecked="{Binding DeleteEdfAllSessions, Converter={x:Static local:InvertBool.Instance}, Mode=TwoWay}" Margin="0,2"/>
